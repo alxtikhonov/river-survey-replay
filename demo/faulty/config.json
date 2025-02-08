@@ -1,0 +1,7 @@
+{
+  "cell_m": 2.0,
+  "max_gap_ms": 2000,
+  "origin_lat": 60.0,
+  "origin_lon": 30.0,
+  "spike_m": 1.5
+}

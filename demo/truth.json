@@ -1,0 +1,72 @@
+{
+  "synthetic": true,
+  "seed": 42,
+  "description": "Synthetic fictional survey; heights are test geometry, not acoustic simulation.",
+  "parameters": {
+    "max_gap_ms": 2000,
+    "cell_m": 2.0,
+    "spike_m": 1.5,
+    "origin_lon": 30.0,
+    "origin_lat": 60.0
+  },
+  "time_base_utc": "2026-05-01T06:00:00.000Z",
+  "datasets": {
+    "clean": {
+      "expected": {
+        "pings": 1000,
+        "beams": 101000,
+        "nav_rows": 221,
+        "valid_positions": 221,
+        "no_nav_pings": 0,
+        "no_nav_beams": 0,
+        "suspect_beams": 0,
+        "empty_cells_raw": 0,
+        "filled_cells_raw": 6300,
+        "empty_cells_reviewed": 0,
+        "filled_cells_reviewed": 6300,
+        "total_cells": 6300
+      },
+      "events": []
+    },
+    "faulty": {
+      "expected": {
+        "pings": 1000,
+        "beams": 99950,
+        "nav_rows": 213,
+        "valid_positions": 213,
+        "no_nav_pings": 44,
+        "no_nav_beams": 4444,
+        "suspect_beams": 1,
+        "empty_cells_raw": 277,
+        "filled_cells_raw": 6023,
+        "empty_cells_reviewed": 277,
+        "filled_cells_reviewed": 6023,
+        "total_cells": 6300
+      },
+      "events": [
+        {
+          "type": "NAVIGATION_GAP",
+          "start_utc": "2026-05-01T06:00:39.000Z",
+          "end_utc": "2026-05-01T06:00:48.000Z",
+          "duration_ms": 9000,
+          "affected_pings": 44,
+          "start_file": "nav.csv",
+          "start_line": 41,
+          "end_file": "nav.csv",
+          "end_line": 42
+        },
+        {
+          "type": "SUSPECT_DEPTH",
+          "start_utc": "2026-05-01T06:02:30.000Z",
+          "end_utc": "2026-05-01T06:02:30.000Z",
+          "line_id": 2,
+          "ping_id": 151,
+          "beam_id": 50,
+          "file": "beams.csv",
+          "line": 65702,
+          "deviation_m": 6.0
+        }
+      ]
+    }
+  }
+}
