@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>River Survey Replay — multibeam QA replay</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2338bdf8'/%3E%3Cpath d='M6 20c4-7 7 4 11-3s6 1 9-4' fill='none' stroke='%2306202d' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">RSR</div>
+          <div>
+            <h1>River Survey Replay</h1>
+            <p>Multibeam survey QA replay · local, offline after load</p>
+          </div>
+        </div>
+        <div class="dataset-bar">
+          <div class="segmented" id="dataset-switch" role="group" aria-label="Demo dataset">
+            <button type="button" data-dataset="faulty" class="active" aria-pressed="true">Demo · Faulty</button>
+            <button type="button" data-dataset="clean" aria-pressed="false">Demo · Clean</button>
+          </div>
+          <button type="button" id="open-local" class="btn ghost">Load local files</button>
+        </div>
+        <div class="top-right">
+          <span id="dataset-badge" class="badge synthetic">SYNTHETIC DEMO DATA</span>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="panel map-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Survey map</h2>
+              <p id="map-subtitle" class="sub">Loading…</p>
+            </div>
+            <div class="segmented" id="layer-switch" role="group" aria-label="Map layer">
+              <button type="button" data-layer="depth" class="active" aria-pressed="true">Depth</button>
+              <button type="button" data-layer="count" aria-pressed="false">Count</button>
+              <button type="button" data-layer="gaps" aria-pressed="false">Gaps</button>
+            </div>
+          </div>
+          <div class="canvas-wrap map-wrap" id="map-wrap">
+            <canvas id="map" aria-label="Survey map"></canvas>
+            <div id="map-tooltip" class="map-tooltip"></div>
+            <div class="map-watermark" id="map-watermark">Synthetic · fictional survey</div>
+          </div>
+          <div class="map-legend" id="map-legend"></div>
+        </section>
+
+        <aside class="side">
+          <section class="panel status-panel" id="status-panel">
+            <div class="status-grid">
+              <div class="status-item status-wide">
+                <span class="label">UTC</span>
+                <span id="state-utc" class="value mono">—</span>
+              </div>
+              <div class="status-item">
+                <span class="label">Line / ping</span>
+                <span id="state-ping" class="value mono">—</span>
+              </div>
+              <div class="status-item">
+                <span class="label">Position quality</span>
+                <span id="state-nav" class="value mono">—</span>
+              </div>
+              <div class="status-item">
+                <span class="label">Suspect beams (seen)</span>
+                <span id="state-suspect" class="value mono">0</span>
+              </div>
+              <div class="status-item status-fill">
+                <span class="label">Grid fill</span>
+                <span id="state-coverage" class="value mono">—</span>
+              </div>
+              <div class="status-item status-counts">
+                <span class="label">Beams seen / pings</span>
+                <span id="state-counts" class="value mono">—</span>
+              </div>
+            </div>
+          </section>
+
+          <div class="side-main">
+            <section class="panel profile-panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Cross-track profile</h2>
+                  <p id="profile-subtitle" class="sub">Selected ping</p>
+                </div>
+                <div class="segmented" id="mode-switch" role="group" aria-label="Data mode">
+                  <button type="button" data-mode="raw" class="active" aria-pressed="true">Raw</button>
+                  <button type="button" data-mode="reviewed" aria-pressed="false">Reviewed</button>
+                </div>
+              </div>
+              <div class="canvas-wrap profile-wrap" id="profile-wrap">
+                <canvas id="profile" aria-label="Cross-track depth profile"></canvas>
+              </div>
+            </section>
+
+            <div class="side-bottom">
+              <section class="panel inspector-panel">
+                <div class="panel-head">
+                  <h2>Inspector</h2>
+                  <span id="inspector-badge" class="badge muted">—</span>
+                </div>
+                <div id="inspector" class="inspector"></div>
+              </section>
+
+              <section class="panel issues-panel">
+                <div class="panel-head">
+                  <h2>Issues</h2>
+                  <button type="button" id="next-issue" class="btn small">Next issue</button>
+                </div>
+                <div id="issue-list" class="issue-list"></div>
+                <details class="journal" id="journal">
+                  <summary id="journal-summary">Data journal</summary>
+                  <div id="journal-list" class="journal-list"></div>
+                </details>
+              </section>
+            </div>
+          </div>
+        </aside>
+      </main>
+
+      <footer class="timeline-panel">
+        <div class="controls">
+          <button type="button" id="play-demo" class="btn primary">▶ Play demo</button>
+          <div class="control-group">
+            <button type="button" id="play-pause" class="btn" aria-label="Play or pause">▶ Play</button>
+            <button type="button" id="prev-ping" class="btn icon" title="Previous ping" aria-label="Previous ping">⏮</button>
+            <button type="button" id="next-ping" class="btn icon" title="Next ping" aria-label="Next ping">⏭</button>
+            <div class="segmented" id="speed-switch" role="group" aria-label="Playback speed">
+              <button type="button" data-speed="1" aria-pressed="false">×1</button>
+              <button type="button" data-speed="10" class="active" aria-pressed="true">×10</button>
+              <button type="button" data-speed="50" aria-pressed="false">×50</button>
+            </div>
+            <button type="button" id="reset-time" class="btn icon" title="Reset to start" aria-label="Reset to start">↺</button>
+          </div>
+          <div class="spacer"></div>
+          <div class="export-group">
+            <span class="label">Export</span>
+            <button type="button" id="download-events" class="btn small">events.csv</button>
+            <button type="button" id="download-gaps" class="btn small">gaps.geojson</button>
+            <button type="button" id="download-summary" class="btn small">summary.json</button>
+          </div>
+        </div>
+        <div class="timeline-wrap" id="timeline-wrap">
+          <canvas id="timeline" aria-label="UTC timeline"></canvas>
+        </div>
+      </footer>
+    </div>
+
+    <div id="loading-overlay" class="loading-overlay hidden" role="status" aria-live="polite">
+      <div class="loading-card">
+        <div class="spinner" aria-hidden="true"></div>
+        <div>
+          <strong id="loading-title">Loading demo survey…</strong>
+          <p id="loading-detail">Parsing and processing beams in a local Web Worker.</p>
+        </div>
+      </div>
+    </div>
+
+    <dialog id="local-dialog" class="dialog">
+      <form id="local-form" method="dialog">
+        <div class="dialog-head">
+          <h2>Load local survey files</h2>
+          <button type="button" id="local-close" class="btn icon" aria-label="Close">✕</button>
+        </div>
+        <p class="dialog-note">
+          Files are read and processed entirely in this browser tab. Nothing is sent to a server.
+          Use UTF-8 CSV with a header and decimal points; the four files match the input format in the README.
+        </p>
+        <div class="file-grid">
+          <label>nav.csv <span class="hint">t,lon,lat,heading_deg,fix_valid</span>
+            <input type="file" id="local-nav" accept=".csv,text/csv" />
+          </label>
+          <label>beams.csv <span class="hint">t,line_id,ping_id,beam_id,across_m,along_m,depth_m</span>
+            <input type="file" id="local-beams" accept=".csv,text/csv" />
+          </label>
+          <label>area.geojson <span class="hint">GeoJSON Polygon in WGS84</span>
+            <input type="file" id="local-area" accept=".geojson,.json,application/geo+json,application/json" />
+          </label>
+          <label>config.json <span class="hint">max_gap_ms, cell_m, spike_m, origin_lon, origin_lat</span>
+            <input type="file" id="local-config" accept=".json,application/json" />
+          </label>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" id="local-cancel" class="btn">Cancel</button>
+          <button type="submit" id="local-load" class="btn primary">Process files</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
