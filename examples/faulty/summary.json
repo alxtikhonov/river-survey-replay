@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0",
+  "version": "0.1.0",
+  "synthetic": true,
+  "dataset": "faulty",
+  "inputs": [
+    {
+      "name": "nav.csv",
+      "sha256": "08334deb4ba076847d297a14f6b339dfcd0d8d04e6cc7c9afcf668482354dbaf",
+      "bytes": 12820
+    },
+    {
+      "name": "beams.csv",
+      "sha256": "08814a48929678807afe5887ea466a77f3bd7372972cba891a2694c1f68e48de",
+      "bytes": 4977185
+    },
+    {
+      "name": "area.geojson",
+      "sha256": "2abe810905baab2adc808597752a3357df89aba37b785d8d5f3c075996b98afb",
+      "bytes": 587
+    },
+    {
+      "name": "config.json",
+      "sha256": "95bde74540bab045f107a8969826e742866683accbd3e307e7824578ac5a01fe",
+      "bytes": 111
+    }
+  ],
+  "parameters": {
+    "max_gap_ms": 2000,
+    "cell_m": 2,
+    "spike_m": 1.5,
+    "origin_lon": 30,
+    "origin_lat": 60
+  },
+  "rows": {
+    "nav_rows": 213,
+    "beam_rows": 99950
+  },
+  "duplicates": {
+    "nav_exact": 0,
+    "beams_exact": 0,
+    "total_exact": 0
+  },
+  "errors": {
+    "count": 0
+  },
+  "counts": {
+    "nav_rows": 213,
+    "nav_valid_positions": 213,
+    "nav_invalid_fixes": 0,
+    "ping_count": 1000,
+    "beam_count": 99950,
+    "no_nav_pings": 44,
+    "no_nav_beams": 4444,
+    "suspect_beams": 1,
+    "untested_beams": 0
+  },
+  "coverage": {
+    "cells_total": 6300,
+    "raw": {
+      "filled_cells": 6023,
+      "empty_cells": 277,
+      "fraction": 0.956031746031746
+    },
+    "reviewed": {
+      "filled_cells": 6023,
+      "empty_cells": 277,
+      "fraction": 0.956031746031746
+    }
+  },
+  "events": {
+    "navigation_gaps": 1,
+    "suspect_depth": 1,
+    "total": 2
+  },
+  "grid": {
+    "cols": 42,
+    "rows": 150,
+    "cell_m": 2,
+    "origin_e": -24,
+    "origin_n": 0
+  }
+}

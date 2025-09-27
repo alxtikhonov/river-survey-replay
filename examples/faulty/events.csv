@@ -1,0 +1,3 @@
+type,start_utc,end_utc,line_id,ping_id,beam_id,value,threshold,unit,file,line,start_file,start_line,end_file,end_line,affected_pings,details
+NAVIGATION_GAP,2026-05-01T06:00:39.000Z,2026-05-01T06:00:48.000Z,,,,9000,2000,ms,nav.csv,41,nav.csv,41,nav.csv,42,44,"{""gap_ms"":9000,""affected_pings"":44,""last_fix_utc"":""2026-05-01T06:00:39.000Z"",""next_fix_utc"":""2026-05-01T06:00:48.000Z"",""last_fix_e"":0,""last_fix_n"":117,""last_fix_heading_deg"":0,""next_fix_e"":0,""next_fix_n"":144,""next_fix_heading_deg"":0}"
+SUSPECT_DEPTH,2026-05-01T06:02:30.000Z,2026-05-01T06:02:30.000Z,2,151,50,6.023,1.5,m,beams.csv,65702,beams.csv,65702,beams.csv,65702,,"{""depth_m"":19.006,""local_median_m"":12.983,""signed_deviation_m"":6.023,""across_m"":0,""along_m"":0}"
