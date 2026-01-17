@@ -1,0 +1,83 @@
+{
+  "measured_at_utc": "2026-12-16T05:47:32.211Z",
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "viewport": [
+    1422,
+    904
+  ],
+  "devicePixelRatio": 1,
+  "runs": [
+    {
+      "times_ms": {
+        "rewind_to_a": 17.8,
+        "rewind_to_b": 7.5,
+        "back_to_a": 16.8,
+        "total": 43.3
+      },
+      "snapshot_equal": true,
+      "filled_cells": 4995,
+      "total_cells": 6300,
+      "suspect_beams": 1,
+      "no_nav_pings": 44,
+      "beams": 79851
+    },
+    {
+      "times_ms": {
+        "rewind_to_a": 1.2,
+        "rewind_to_b": 8.3,
+        "back_to_a": 17.8,
+        "total": 27.5
+      },
+      "snapshot_equal": true,
+      "filled_cells": 4995,
+      "total_cells": 6300,
+      "suspect_beams": 1,
+      "no_nav_pings": 44,
+      "beams": 79851
+    },
+    {
+      "times_ms": {
+        "rewind_to_a": 1.1,
+        "rewind_to_b": 8.1,
+        "back_to_a": 17.2,
+        "total": 26.7
+      },
+      "snapshot_equal": true,
+      "filled_cells": 4995,
+      "total_cells": 6300,
+      "suspect_beams": 1,
+      "no_nav_pings": 44,
+      "beams": 79851
+    },
+    {
+      "times_ms": {
+        "rewind_to_a": 1,
+        "rewind_to_b": 8.6,
+        "back_to_a": 18.9,
+        "total": 28.9
+      },
+      "snapshot_equal": true,
+      "filled_cells": 4995,
+      "total_cells": 6300,
+      "suspect_beams": 1,
+      "no_nav_pings": 44,
+      "beams": 79851
+    },
+    {
+      "times_ms": {
+        "rewind_to_a": 1.3,
+        "rewind_to_b": 8.1,
+        "back_to_a": 17,
+        "total": 27.1
+      },
+      "snapshot_equal": true,
+      "filled_cells": 4995,
+      "total_cells": 6300,
+      "suspect_beams": 1,
+      "no_nav_pings": 44,
+      "beams": 79851
+    }
+  ],
+  "worst_single_rewind_ms": 18.9,
+  "snapshot_equal": true
+}
