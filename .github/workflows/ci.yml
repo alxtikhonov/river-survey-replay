@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Regenerate deterministic demo and check it is unchanged
+        run: |
+          python tools/generate_demo.py
+          git diff --exit-code -- demo
+
+      - name: Independent Python reference check
+        run: python tools/reference_check.py
+
+      - name: Rebuild example exports and check they are unchanged
+        run: |
+          node tools/export_demo.mjs
+          git diff --exit-code -- examples
+
+      - name: Node test suite
+        run: npm test
