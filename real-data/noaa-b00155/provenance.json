@@ -1,0 +1,30 @@
+{
+  "title": "NOAA NCEI Multibeam Collection B00155 — file 88219-0730",
+  "dataset_id": "gov.noaa.ngdc.mgg.multibeam:B00155_Multibeam",
+  "cruise_id": "B00155",
+  "platform": "R/V Surveyor",
+  "cruise_dates": "1988-08-05 to 1988-08-15",
+  "area": "Seattle, Washington to Seattle, Washington; NOS EEZ",
+  "sonar": "SeaBeam multibeam sonar (MB-System format 15, SeaBeam Classic)",
+  "author": "National Oceanic and Atmospheric Administration (NOAA)",
+  "publisher": "NOAA National Centers for Environmental Information (NCEI)",
+  "principal_investigator": "William L. Stubblefield, NOAA National Ocean Service Chief Scientist",
+  "citation": "National Oceanic and Atmospheric Administration (NOAA) (1988): Multibeam collection for B00155: Multibeam data collected aboard Surveyor from 05-Aug-88 to 15-Aug-88, Seattle, Washington to Seattle, Washington. NOAA National Centers for Environmental Information.",
+  "source_url": "https://data.ngdc.noaa.gov/platforms/ocean/ships/surveyor/B00155/multibeam/data/version1/MB/",
+  "source_file_url": "https://data.ngdc.noaa.gov/platforms/ocean/ships/surveyor/B00155/multibeam/data/version1/MB/88219-0730.sbo.mb15",
+  "xyz_file_url": "https://data.ngdc.noaa.gov/platforms/ocean/ships/surveyor/B00155/multibeam/data/version1/MB/88219-0730.xyz",
+  "metadata_url": "https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ngdc.mgg.multibeam:B00155_Multibeam/xml",
+  "landing_page": "https://www.ngdc.noaa.gov/ships/surveyor/B00155_mb.html",
+  "license_note": "U.S. Government data from NOAA NCEI. The archived ISO metadata marks access/use as otherRestrictions and carries distribution/use liability notices, a 'not to be used for navigation' limitation and a raw-data disclaimer. These files are public archival data; the unmodified source file, NOAA XYZ file, metadata and derived MB-System fragment are redistributed here with attribution. Not for navigation; raw and not quality-controlled for survey acceptance.",
+  "fragment": {
+    "description": "480 pings / 6,832 valid beams from file 88219-0730, 1988-08-06T08:06:00.000Z to 1988-08-06T08:30:27.000Z.",
+    "time_start_utc": "1988-08-06T08:06:00.000Z",
+    "time_end_utc": "1988-08-06T08:30:27.000Z",
+    "pings": 480,
+    "beams": 6832,
+    "mblist_command": "mblist -I 88219-0730.sbo.mb15 -F15 -MA -OMN#XYzDH -X 88219-0730.mblist.tsv",
+    "mblist_version": "MB-System 5.8.2beta06 (mbari/mbsystem Docker image, sha256:106f502d9f97ee0e9f5d889726320d1ae73a95fb102069e357a0bb0b35b39668)",
+    "normalized_file": "88219-0730_beams.csv",
+    "normalized_columns": "t,line_id,ping_id,beam_id,lon,lat,depth_m,across_m,heading_deg"
+  }
+}

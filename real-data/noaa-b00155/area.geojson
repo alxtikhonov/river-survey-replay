@@ -1,0 +1,36 @@
+{
+  "type": "Feature",
+  "properties": {
+    "name": "Derived display box around NOAA B00155 file 88219-0730 (not an official survey boundary)",
+    "synthetic": false,
+    "derived_display_boundary": true,
+    "source": "NOAA NCEI Multibeam Collection B00155"
+  },
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -147.5132832824,
+          58.943298634
+        ],
+        [
+          -147.4819047176,
+          58.943298634
+        ],
+        [
+          -147.4818678117,
+          59.0242374643
+        ],
+        [
+          -147.5133201883,
+          59.0242374643
+        ],
+        [
+          -147.5132832824,
+          58.943298634
+        ]
+      ]
+    ]
+  }
+}
