@@ -201,12 +201,14 @@ def write_dataset(
                 f"{row.across_m:.1f},{row.along_m:.1f},{row.depth_m:.3f}\n"
             )
 
-    (target / "area.geojson").write_text(
-        json.dumps(area_geojson(), indent=2) + "\n", encoding="utf-8"
-    )
-    (target / "config.json").write_text(
-        json.dumps(config(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    write_lf(target / "area.geojson", json.dumps(area_geojson(), indent=2) + "\n")
+    write_lf(target / "config.json", json.dumps(config(), indent=2, sort_keys=True) + "\n")
+
+
+def write_lf(path: Path, text: str) -> None:
+    """Write UTF-8 with LF regardless of the host operating system."""
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
 
 
 def line_for_beam(rows: list[BeamRow], line_id: int, ping_id: int, beam_id: int) -> int:
@@ -332,9 +334,7 @@ def main() -> None:
             },
         },
     }
-    (DEMO / "truth.json").write_text(
-        json.dumps(truth, indent=2) + "\n", encoding="utf-8"
-    )
+    write_lf(DEMO / "truth.json", json.dumps(truth, indent=2) + "\n")
 
     print(f"Wrote clean:  {len(clean_nav)} nav rows, {len(clean_beams)} beam rows")
     print(f"Wrote faulty: {len(faulty_nav)} nav rows, {len(faulty_beams)} beam rows")

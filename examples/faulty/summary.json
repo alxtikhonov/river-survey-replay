@@ -16,13 +16,13 @@
     },
     {
       "name": "area.geojson",
-      "sha256": "2abe810905baab2adc808597752a3357df89aba37b785d8d5f3c075996b98afb",
-      "bytes": 587
+      "sha256": "177ac33c64d48ae8108c99928f45e29ec831d5979ead1a99563abcfa9770a369",
+      "bytes": 553
     },
     {
       "name": "config.json",
-      "sha256": "95bde74540bab045f107a8969826e742866683accbd3e307e7824578ac5a01fe",
-      "bytes": 111
+      "sha256": "ef3e387484706c99a63215c2f999d2d4054e82eac803def137e81fdab2d36e7e",
+      "bytes": 104
     }
   ],
   "parameters": {
