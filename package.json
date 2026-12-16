@@ -1,6 +1,6 @@
 {
   "name": "river-survey-replay",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Local, offline replay and QA of a multibeam river survey.",
@@ -8,7 +8,7 @@
     "serve": "python -m http.server 8000 --bind 127.0.0.1",
     "generate": "python tools/generate_demo.py",
     "reference": "python tools/reference_check.py",
-    "verify:real": "python tools/verify_real_fragment.py",
+    "verify:real": "python tools/verify_real_fragment.py && python tools/verify_real_fragment.py --dir real-data/noaa-b00156 --mblist 88209-0320.mblist.tsv --beams 88209-0320_beams.csv --xyz 88209-0320.xyz --source-file 88209-0320.sbo.mb15",
     "export:demo": "node tools/export_demo.mjs",
     "test": "node --test tests/core.test.mjs",
     "test:go": "go -C stream-emulator test ./...",

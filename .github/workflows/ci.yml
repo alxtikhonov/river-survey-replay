@@ -34,6 +34,8 @@ jobs:
         run: |
           python tools/convert_mblist.py real-data/noaa-b00155/88219-0730.mblist.tsv real-data/noaa-b00155/88219-0730_beams.csv --line-id B00155-88219-0730
           python tools/verify_real_fragment.py
+          python tools/convert_mblist.py real-data/noaa-b00156/88209-0320.mblist.tsv real-data/noaa-b00156/88209-0320_beams.csv --line-id B00156-88209-0320
+          python tools/verify_real_fragment.py --dir real-data/noaa-b00156 --mblist 88209-0320.mblist.tsv --beams 88209-0320_beams.csv --xyz 88209-0320.xyz --source-file 88209-0320.sbo.mb15
           git diff --exit-code -- real-data
 
       - name: Go stream emulator tests
