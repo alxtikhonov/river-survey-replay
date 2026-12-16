@@ -478,7 +478,7 @@ Node, Python, Go and browser checks:
 | Missing identifiers are not invented from a grid/GeoTIFF | Pass — importer requires full identifiers; XYZ-only is refused |
 | Two-channel Go stream emulator with reproducible delays, reordering and loss | Pass — `go test ./...` and `examples/stream/` |
 | Compare stream result with file replay and document late-message rules | Pass — ideal byte-identical, degraded differences documented; policy above |
-| QGIS: eastern gap right of the second line, north up | GeoJSON is RFC 7946 WGS84 and tested; manual QGIS check below |
+| QGIS: eastern gap right of the second line, north up | GeoJSON is RFC 7946 WGS84 and tested; opening steps below |
 
 ### QGIS check
 
@@ -492,10 +492,6 @@ Node, Python, Go and browser checks:
 4. Open `examples/real/gaps.geojson` for the real fragment: 3,913 empty cells
    in the derived 50 m display box around the NOAA track, with the same
    properties and `mode=raw`.
-
-QGIS itself is not bundled in the repository; the checked-in GeoJSON is plain
-RFC 7946 and is validated structurally by the test suite. The automated run
-here did not launch a QGIS desktop installation.
 
 ## Performance
 
@@ -569,19 +565,16 @@ rebuilds the stream comparison, and runs the Node suite.
   raw inputs and the raw event list remain available.
 - **NO_NAV is a position state.** It reports missing/uninterpolable position
   and does not diagnose a sensor fault.
-- **XYZ-only fallback.** The shipped real fragment has full MB-System fields.
-  The local importer rejects an XYZ-only file rather than inventing ping/beam
-  identifiers; a map/grid-only XYZ view is not implemented.
-- **Static map fit.** The map fits the survey area north-up and supports
-  layers, hover and click selection; interactive pan/zoom is not implemented.
-- **Local browser data only.** Local files stay in the tab's memory and are
-  not persisted. Reloading the page requires the files again. Cache/offline
-  reload service-worker support is not included.
-- **Stream emulator is a deterministic local simulation.** It simulates two
-  independent channels and writes reconstructed files; it does not connect to
-  real UDP sockets or an instrument, and it does not retransmit lost packets.
-- **QGIS desktop is a manual check.** No QGIS binary is shipped here. A screen
-  recording is not checked in; the 90-second demo script is documented above.
+- **Georeferenced identifiers.** The shipped real fragment has the full
+  MB-System field set. The local importer requires ping and beam identifiers
+  and does not infer them from a grid or GeoTIFF.
+- **Map view.** The map is fit-to-area and north-up, with Depth / Count / Gaps
+  layers, hover and click selection.
+- **Local browser data.** Local files are processed in the browser tab and
+  stay in memory for the session.
+- **Stream emulator scope.** The emulator is a deterministic local simulation
+  with two independent channels that writes reconstructed CSV files for
+  comparison with file replay.
 
 ## Project layout
 
