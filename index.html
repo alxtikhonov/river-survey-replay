@@ -22,6 +22,7 @@
           <div class="segmented" id="dataset-switch" role="group" aria-label="Demo dataset">
             <button type="button" data-dataset="faulty" class="active" aria-pressed="true">Demo · Faulty</button>
             <button type="button" data-dataset="clean" aria-pressed="false">Demo · Clean</button>
+            <button type="button" data-dataset="real" aria-pressed="false">Real · NOAA B00155</button>
           </div>
           <button type="button" id="open-local" class="btn ghost">Load local files</button>
         </div>
@@ -171,7 +172,11 @@
           Files are read and processed entirely in this browser tab. Nothing is sent to a server.
           Use UTF-8 CSV with a header and decimal points; the four files match the input format in the README.
         </p>
-        <div class="file-grid">
+        <div class="segmented import-tabs" id="import-mode" role="group" aria-label="Import kind">
+          <button type="button" data-import="survey" class="active" aria-pressed="true">Nav + beams</button>
+          <button type="button" data-import="georef" aria-pressed="false">Georeferenced beams (mblist)</button>
+        </div>
+        <div class="file-grid" id="survey-files">
           <label>nav.csv <span class="hint">t,lon,lat,heading_deg,fix_valid</span>
             <input type="file" id="local-nav" accept=".csv,text/csv" />
           </label>
@@ -184,6 +189,21 @@
           <label>config.json <span class="hint">max_gap_ms, cell_m, spike_m, origin_lon, origin_lat</span>
             <input type="file" id="local-config" accept=".json,application/json" />
           </label>
+        </div>
+        <div class="file-grid hidden" id="georef-files">
+          <label>Georeferenced beams CSV <span class="hint">t,line_id,ping_id,beam_id,lon,lat,depth_m[,across_m,heading_deg]</span>
+            <input type="file" id="geo-beams" accept=".csv,text/csv" />
+          </label>
+          <label>area.geojson <span class="hint">GeoJSON Polygon in WGS84</span>
+            <input type="file" id="geo-area" accept=".geojson,.json,application/geo+json,application/json" />
+          </label>
+          <label>config.json <span class="hint">max_gap_ms, cell_m, spike_m, origin_lon, origin_lat</span>
+            <input type="file" id="geo-config" accept=".json,application/json" />
+          </label>
+          <p class="dialog-note dialog-note-small">
+            Georeferenced beam coordinates are used as supplied and are not recalculated from vessel navigation.
+            Missing beam or ping identifiers are not invented; an XYZ-only file is not accepted by this importer.
+          </p>
         </div>
         <div class="dialog-actions">
           <button type="button" id="local-cancel" class="btn">Cancel</button>

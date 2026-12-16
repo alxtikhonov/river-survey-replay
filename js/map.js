@@ -234,13 +234,15 @@ export class MapView {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
     ctx.drawImage(this.gridCanvas, 0, 0, this.width, this.height);
-    this._drawTrack(ctx);
+    if (this.data.kind !== "georef") {
+      this._drawTrack(ctx);
+      this._drawVessel(ctx);
+    }
     this._drawGapAnnotation(ctx);
     this._drawCurrentPing(ctx);
-    this._drawVessel(ctx);
     this._drawScaleBar(ctx);
     this._drawNorthArrow(ctx);
-    this._drawNoNavBadge(ctx);
+    if (this.data.kind !== "georef") this._drawNoNavBadge(ctx);
   }
 
   _cellRect(col, row) {
@@ -269,7 +271,15 @@ export class MapView {
     ctx.fillStyle = "rgba(148,163,184,0.36)";
     ctx.lineWidth = 1;
     ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
-    const step = 50;
+    const targetMeters = 90 / Math.max(1e-9, this.view.scale);
+    const niceSteps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+    let step = niceSteps[niceSteps.length - 1];
+    for (const candidate of niceSteps) {
+      if (candidate >= targetMeters) {
+        step = candidate;
+        break;
+      }
+    }
     for (let e = Math.ceil(this.view.minE / step) * step; e <= this.view.maxE; e += step) {
       const p = this.toScreen(e, 0);
       ctx.beginPath();

@@ -195,7 +195,11 @@ export class ProfileView {
     ctx.textBaseline = "alphabetic";
     ctx.fillText("Depth (m) ↓", 8, 13);
     ctx.textAlign = "right";
-    ctx.fillText("Across-track (m)", plot.left + plot.width, this.height - 8);
+    ctx.fillText(
+      data.kind === "georef" && !data.georef?.hasAcross ? "Beam number" : "Across-track (m)",
+      plot.left + plot.width,
+      this.height - 8
+    );
     ctx.restore();
 
     /* raw depth profile line */

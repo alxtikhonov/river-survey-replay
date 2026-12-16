@@ -50,12 +50,14 @@ let currentFiles = null;
 let sourceLines = { nav: [], beams: [], area: [], config: [] };
 let loadToken = 0;
 let toastTimer = 0;
+let importMode = "survey";
 
 const demoPromises = {
   faulty: fetchDemoFiles("faulty"),
   clean: fetchDemoFiles("clean"),
+  real: fetchRealFiles(),
 };
-const demoCache = { faulty: null, clean: null };
+const demoCache = { faulty: null, clean: null, real: null };
 
 let resolveReady;
 let rejectReady;
@@ -90,11 +92,11 @@ function initWorker() {
   };
 }
 
-function processInWorker(files, options) {
+function processInWorker(files, options, kind = "survey") {
   return new Promise((resolve, reject) => {
     const id = nextRequestId++;
     pendingRequests.set(id, { resolve, reject });
-    worker.postMessage({ type: "process", id, files, options });
+    worker.postMessage({ type: "process", id, kind, files, options });
   });
 }
 
@@ -114,6 +116,30 @@ async function fetchDemoFiles(dataset) {
     })
   );
   return Object.fromEntries(entries);
+}
+
+async function fetchRealFiles() {
+  const base = "./real-data/noaa-b00155/";
+  const load = async (fileName, mime) => {
+    const url = `${base}${fileName}`;
+    const response = await fetch(url, { cache: "force-cache" });
+    if (!response.ok) throw new Error(`Could not load ${url} (HTTP ${response.status}).`);
+    return response.text();
+  };
+  const [beamsText, areaText, configText, provenanceText] = await Promise.all([
+    load("88219-0730_beams.csv"),
+    load("area.geojson"),
+    load("config.json"),
+    load("provenance.json"),
+  ]);
+  return {
+    files: {
+      beams: { name: "88219-0730_beams.csv", text: beamsText },
+      area: { name: "area.geojson", text: areaText },
+      config: { name: "config.json", text: configText },
+    },
+    provenance: JSON.parse(provenanceText),
+  };
 }
 
 function splitSource(text) {
@@ -163,10 +189,15 @@ async function loadFiles(files, options) {
   pausePlayback(true);
   showLoading(options.dataset === "local" ? "Processing local survey…" : `Loading ${options.label}…`);
   try {
-    const result = await processInWorker(files, {
-      synthetic: options.synthetic,
-      dataset: options.dataset,
-    });
+    const result = await processInWorker(
+      files,
+      {
+        synthetic: options.synthetic,
+        dataset: options.dataset,
+        provenance: options.provenance || null,
+      },
+      options.kind || "survey"
+    );
     if (token !== loadToken) return;
     applyResult(result, files, options);
   } catch (error) {
@@ -446,13 +477,19 @@ function updateStatus() {
   if (!data) return;
   $("state-utc").textContent = `${formatUtc(currentTimeMs).replace("T", " ").replace("Z", " UTC")}`;
   const navEl = $("state-nav");
-  navEl.classList.remove("nav-no", "nav-interp", "nav-fix");
+  navEl.classList.remove("nav-no", "nav-interp", "nav-fix", "nav-georef");
   if (currentPing >= 0) {
     $("state-ping").textContent = `${data.pings.lineId[currentPing]} / ${data.pings.pingId[currentPing]}`;
     const status = data.pings.navStatus[currentPing];
     navEl.textContent = NAV_STATUS_LABEL[status];
     navEl.classList.add(
-      status === NAV_STATUS.NO_NAV ? "nav-no" : status === NAV_STATUS.FIX ? "nav-fix" : "nav-interp"
+      status === NAV_STATUS.NO_NAV
+        ? "nav-no"
+        : status === NAV_STATUS.GEOREF
+        ? "nav-georef"
+        : status === NAV_STATUS.FIX
+        ? "nav-fix"
+        : "nav-interp"
     );
     const suspect = data.prefix.suspectByPing[currentPing + 1];
     const beamsSeen = data.prefix.beamsByPing[currentPing + 1];
@@ -744,9 +781,15 @@ function updateLegend() {
   items.push(
     `<span class="legend-item"><i class="swatch pending"></i>Not yet surveyed</span>`,
     `<span class="legend-item"><i class="swatch gap"></i>Final empty cell</span>`,
-    `<span class="legend-item"><i class="swatch boundary"></i>Planned area</span>`,
-    `<span class="legend-item"><i class="swatch track"></i>Valid track</span>`,
-    `<span class="legend-item"><i class="swatch vessel"></i>Vessel</span>`,
+    `<span class="legend-item"><i class="swatch boundary"></i>${data.kind === "georef" ? "Display area" : "Planned area"}</span>`
+  );
+  if (data.kind !== "georef") {
+    items.push(
+      `<span class="legend-item"><i class="swatch track"></i>Valid track</span>`,
+      `<span class="legend-item"><i class="swatch vessel"></i>Vessel</span>`
+    );
+  }
+  items.push(
     `<span class="legend-item"><span class="symbol">×</span> SUSPECT_DEPTH</span>`,
     `<span class="legend-item"><span class="symbol amber">◇</span> UNTESTED</span>`,
     `<span class="legend-item">${mode === "reviewed" ? "Reviewed" : "Raw"} grid · ${grid.cellM} m cells</span>`
@@ -757,14 +800,26 @@ function updateLegend() {
 function updateDatasetUI(options) {
   const badge = $("dataset-badge");
   const isDemo = options.dataset === "faulty" || options.dataset === "clean";
+  const isReal = options.dataset === "real";
   if (isDemo) {
     badge.textContent = "SYNTHETIC DEMO DATA";
     badge.className = "badge synthetic";
+    badge.title = "Fictional synthetic geometry generated with seed 42.";
     $("map-watermark").textContent = "Synthetic · fictional survey";
+  } else if (isReal) {
+    badge.textContent = "REAL NOAA FRAGMENT · B00155";
+    badge.className = "badge real";
+    badge.title =
+      "NOAA NCEI Multibeam Collection B00155, Surveyor 1988, file 88219-0730; see real-data/noaa-b00155/README.md.";
+    $("map-watermark").textContent = "NOAA NCEI B00155 · Surveyor 1988 · real fragment";
   } else {
     badge.textContent = "LOCAL FILES · BROWSER ONLY";
     badge.className = "badge local";
-    $("map-watermark").textContent = "Local survey · processed in browser";
+    badge.title = "Files were read locally in this browser tab.";
+    $("map-watermark").textContent =
+      data.kind === "georef"
+        ? "Local georeferenced beams · processed in browser"
+        : "Local survey · processed in browser";
   }
   document.querySelectorAll("#dataset-switch button").forEach((button) => {
     const active = button.dataset.dataset === options.dataset;
@@ -773,7 +828,8 @@ function updateDatasetUI(options) {
   });
   $("map-subtitle").textContent =
     `${options.label} · ${data.counts.pings.toLocaleString("en-US")} pings · ` +
-    `${data.counts.beams.toLocaleString("en-US")} beams · ${data.grid.totalCells.toLocaleString("en-US")} cells @ ${data.config.cell_m} m`;
+    `${data.counts.beams.toLocaleString("en-US")} beams · ${data.grid.totalCells.toLocaleString("en-US")} cells @ ${data.config.cell_m} m` +
+    (data.kind === "georef" ? " · georeferenced import" : "");
 }
 
 function syncControls() {
@@ -810,7 +866,8 @@ function syncControls() {
 async function loadDemoDataset(dataset) {
   if (!demoCache[dataset]) {
     try {
-      showLoading(`Loading Demo · ${dataset === "faulty" ? "Faulty" : "Clean"}…`);
+      const labels = { faulty: "Demo · Faulty", clean: "Demo · Clean", real: "Real · NOAA B00155" };
+      showLoading(`Loading ${labels[dataset] || dataset}…`);
       demoCache[dataset] = await demoPromises[dataset];
     } catch (error) {
       hideLoading();
@@ -820,6 +877,17 @@ async function loadDemoDataset(dataset) {
   }
   if (data && data.dataset === dataset) {
     hideLoading();
+    return;
+  }
+  if (dataset === "real") {
+    const entry = demoCache.real;
+    await loadFiles(entry.files, {
+      synthetic: false,
+      dataset: "real",
+      label: "Real · NOAA B00155",
+      kind: "georef",
+      provenance: entry.provenance,
+    });
     return;
   }
   await loadFiles(demoCache[dataset], {
@@ -896,6 +964,31 @@ function exportSummary() {
 
 async function handleLocalSubmit(event) {
   event.preventDefault();
+  if (importMode === "georef") {
+    const inputs = {
+      beams: $("geo-beams"),
+      area: $("geo-area"),
+      config: $("geo-config"),
+    };
+    const files = {};
+    for (const [key, input] of Object.entries(inputs)) {
+      const file = input.files && input.files[0];
+      if (!file) {
+        const missing = key === "beams" ? "georeferenced beams CSV" : key === "area" ? "area.geojson" : "config.json";
+        showToast(`Select ${missing} to continue.`, true);
+        return;
+      }
+      files[key] = { name: file.name, text: await file.text() };
+    }
+    $("local-dialog").close();
+    await loadFiles(files, {
+      synthetic: false,
+      dataset: "local",
+      label: "Local georeferenced beams",
+      kind: "georef",
+    });
+    return;
+  }
   const inputs = {
     nav: $("local-nav"),
     beams: $("local-beams"),
@@ -1111,6 +1204,18 @@ function wireEvents() {
   $("download-summary").addEventListener("click", () => exportSummary());
 
   const dialog = $("local-dialog");
+  $("import-mode").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-import]");
+    if (!button) return;
+    importMode = button.dataset.import === "georef" ? "georef" : "survey";
+    document.querySelectorAll("#import-mode button").forEach((item) => {
+      const active = item.dataset.import === importMode;
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-pressed", String(active));
+    });
+    $("survey-files").classList.toggle("hidden", importMode !== "survey");
+    $("georef-files").classList.toggle("hidden", importMode !== "georef");
+  });
   $("open-local").addEventListener("click", () => {
     if (typeof dialog.showModal === "function") dialog.showModal();
     else dialog.setAttribute("open", "");
@@ -1162,9 +1267,14 @@ async function boot() {
   timelineView.resize();
   showLoading("Loading synthetic demo…");
   try {
-    const [faultyFiles, cleanFiles] = await Promise.all([demoPromises.faulty, demoPromises.clean]);
+    const [faultyFiles, cleanFiles, realEntry] = await Promise.all([
+      demoPromises.faulty,
+      demoPromises.clean,
+      demoPromises.real,
+    ]);
     demoCache.faulty = faultyFiles;
     demoCache.clean = cleanFiles;
+    demoCache.real = realEntry;
     $("loading-title").textContent = "Processing Demo · Faulty…";
     await loadFiles(faultyFiles, {
       synthetic: true,
