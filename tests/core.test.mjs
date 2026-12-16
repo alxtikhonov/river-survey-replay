@@ -22,6 +22,10 @@ import {
   buildGapsGeoJson,
   buildGapsGeoJsonText,
   buildSummaryText,
+  buildDepthGeoTiff,
+  buildSurveyQaReport,
+  buildOverlapAnalysis,
+  computeBeamQualityStats,
   GridState,
   findPingIndex,
   formatUtc,
@@ -531,7 +535,7 @@ test("Events CSV has documented columns, source lines, and both faulty events", 
 
 test("Summary includes version, file SHA-256, parameters, counts, coverage and no current timestamp", async () => {
   const summary = faulty.summary;
-  assert.equal(summary.version, "1.0.0");
+  assert.equal(summary.version, "1.1.0");
   assert.equal(summary.kind, "survey");
   assert.equal(summary.parameters.max_gap_ms, 2000);
   assert.equal(summary.parameters.cell_m, 2);
@@ -697,18 +701,20 @@ test("Real NOAA B00155 fragment imports as georeferenced beams without re-georef
   assert.equal(c.beams, 6832);
   assert.equal(c.noNavPings, 0);
   assert.equal(c.noNavBeams, 0);
-  assert.equal(c.suspectBeams, 2);
+  assert.equal(c.suspectBeams, 4);
   assert.equal(c.untestedBeams, 13);
   assert.equal(c.totalCells, 6480);
   assert.equal(c.rawFilledCells, 2567);
   assert.equal(c.reviewedFilledCells, 2567);
-  assert.equal(result.events.length, 2);
+  assert.equal(result.events.length, 4);
   assert.ok(result.events.every((e) => e.type === "SUSPECT_DEPTH"));
   assert.deepEqual(
     result.events.map((e) => [e.pingId, e.beamId, e.line]),
     [
+      ["166", 2, 2381],
       ["166", 3, 2382],
-      ["477", 2, 6778],
+      ["179", 2, 2563],
+      ["384", 1, 5468],
     ]
   );
   assert.equal(result.nav.count, 0);
@@ -724,7 +730,7 @@ test("Real NOAA B00155 fragment imports as georeferenced beams without re-georef
   assert.equal(result.summary.synthetic, false);
   assert.equal(result.summary.provenance.cruise_id, "B00155");
   assert.equal(result.summary.inputs.length, 3);
-  assert.equal(result.summary.version, "1.0.0");
+  assert.equal(result.summary.version, "1.1.0");
   const gap = buildGapsGeoJson(result, "raw");
   assert.equal(gap.features.length, 3913);
   assert.equal(gap.features[0].properties.cell_m, 50);
@@ -807,4 +813,174 @@ test("Stream comparison: ideal equals file replay; degraded documents loss and l
   );
   assert.ok(comparison.late_policy.includes("late"));
   assert.ok(degraded.emulator_output.join("\n").includes("degraded"));
+});
+
+/* ------------------------------------------------------------------ */
+/* v1.1 priorities: slope-aware flags, overlap, density, GeoTIFF, QA   */
+/* ------------------------------------------------------------------ */
+
+test("Slope-aware depth control avoids false flags on an asymmetric steep slope and flags only the outlier", async () => {
+  const navRows = [utc(0) + ",30,60,0,1", utc(1000) + ",30,60,0,1", utc(2000) + ",30,60,0,1"];
+  const rows = [];
+  for (let id = 0; id < 21; id++) {
+    const across = id - 10;
+    const depth = 100 + 2 * across + (id === 10 ? 6 : 0);
+    rows.push([utc(1000), 1, 1, id, across.toFixed(1), "0.0", depth.toFixed(3)].join(","));
+  }
+  const result = await processCustom({ navRows, beamRows: rows, config: makeConfig() });
+  const suspects = [];
+  for (let b = 0; b < result.beams.count; b++) {
+    if (result.beams.flags[b] & FLAGS.SUSPECT_DEPTH) suspects.push(result.beams.beamId[b]);
+  }
+  assert.deepEqual(suspects, [10]);
+  const outlierIndex = Array.from(result.beams.beamId).indexOf(10);
+  assert.ok(outlierIndex >= 0);
+  /* For the outlier, the slope-aware prediction is the linear seabed without the outlier. */
+  const beam = outlierIndex;
+  assert.ok(Math.abs(result.beams.expectedM[beam] - 100) < 1e-4);
+  assert.ok(Math.abs(result.beams.deviation[beam] - 6) < 1e-4);
+  assert.ok(Math.abs(result.beams.slopeM[beam] - 2) < 1e-4);
+});
+
+test("Overlapping survey lines: shared-cell depth differences are computed and summarised", () => {
+  const cleanOverlap = clean.overlaps.raw;
+  assert.equal(cleanOverlap.pairs.length, 1);
+  const pair = cleanOverlap.pairs[0];
+  assert.equal(pair.lineA, "1");
+  assert.equal(pair.lineB, "2");
+  assert.equal(pair.sharedCells, 1200);
+  assert.equal(pair.cellIds.length, 1200);
+  assert.ok(pair.maxAbsDiff < 0.05);
+  assert.equal(pair.withinToleranceFraction, 1);
+  assert.equal(cleanOverlap.cellDiff instanceof Float32Array, true);
+  const faultyOverlap = faulty.overlaps.raw;
+  assert.equal(faultyOverlap.pairs[0].sharedCells, 1096);
+  assert.equal(faultyOverlap.pairs[0].withinToleranceFraction, 1);
+  const recomputed = buildOverlapAnalysis(faulty, "raw");
+  assert.equal(recomputed.pairs[0].sharedCells, 1096);
+  assert.deepEqual(faulty.summary.overlap.raw.pairs, faulty.summary.overlap.reviewed.pairs);
+  assert.ok(faulty.summary.overlap.raw.pairs[0].median_diff < 0.05);
+});
+
+test("Beam quality statistics aggregate suspects, untested beams and slope-aware deviations", () => {
+  const faultyStats = computeBeamQualityStats(faulty);
+  assert.equal(faultyStats.length, 101);
+  const beam50 = faultyStats.find((item) => item.beamId === 50);
+  assert.equal(beam50.total, 1000);
+  assert.equal(beam50.tested, 1000);
+  assert.equal(beam50.suspect, 1);
+  assert.equal(beam50.untested, 0);
+  assert.ok(beam50.maxAbsDeviation > 6);
+  assert.equal(faulty.beamStats.length, 101);
+  assert.equal(faulty.summary.beam_quality.distinct_beams, 101);
+  assert.equal(faulty.summary.beam_quality.beams_with_suspects, 1);
+  for (const item of clean.beamStats) {
+    assert.equal(item.suspect, 0);
+    assert.equal(item.untested, 0);
+  }
+});
+
+test("GeoTIFF export is a north-up WGS84 Float32 raster with NaN gaps and depth medians", () => {
+  const tiff = buildDepthGeoTiff(faulty, "raw");
+  const view = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength);
+  assert.equal(tiff[0], 0x49);
+  assert.equal(tiff[1], 0x49);
+  assert.equal(view.getUint16(2, true), 42);
+  const ifdOffset = view.getUint32(4, true);
+  const count = view.getUint16(ifdOffset, true);
+  const tags = new Map();
+  for (let i = 0; i < count; i++) {
+    const entry = ifdOffset + 2 + i * 12;
+    const tag = view.getUint16(entry, true);
+    const type = view.getUint16(entry + 2, true);
+    const n = view.getUint32(entry + 4, true);
+    const valueOffset = view.getUint32(entry + 8, true);
+    tags.set(tag, { type, n, valueOffset, entry });
+  }
+  assert.equal(tags.get(256).valueOffset, 42);
+  assert.equal(tags.get(257).valueOffset, 150);
+  assert.equal(view.getUint16(tags.get(258).entry + 8, true), 32);
+  assert.equal(view.getUint16(tags.get(339).entry + 8, true), 3);
+  /* GeoKeyDirectory contains GeographicTypeGeoKey = 4326. */
+  const geoCount = tags.get(34735).n;
+  const geoOffset = tags.get(34735).valueOffset;
+  const keys = [];
+  for (let i = 0; i < geoCount; i++) keys.push(view.getUint16(geoOffset + i * 2, true));
+  const idx = keys.indexOf(2048);
+  assert.ok(idx >= 0);
+  assert.equal(keys[idx + 3], 4326);
+  /* ModelPixelScale and tiepoint are positive/north-up; image data is Float32. */
+  const scaleOffset = tags.get(33550).valueOffset;
+  assert.ok(view.getFloat64(scaleOffset, true) > 0);
+  assert.ok(view.getFloat64(scaleOffset + 8, true) > 0);
+  const tieOffset = tags.get(33922).valueOffset;
+  assert.ok(Math.abs(view.getFloat64(tieOffset + 24, true) - 30) < 0.01);
+  assert.ok(Math.abs(view.getFloat64(tieOffset + 32, true) - 60.003) < 0.01);
+  const imageOffset = tags.get(273).valueOffset;
+  let finite = 0;
+  let nan = 0;
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = 0; i < 42 * 150; i++) {
+    const value = view.getFloat32(imageOffset + i * 4, true);
+    if (Number.isFinite(value)) {
+      finite++;
+      if (value < min) min = value;
+      if (value > max) max = value;
+    } else {
+      nan++;
+    }
+  }
+  assert.equal(finite, 6023);
+  assert.equal(nan, 277);
+  assert.ok(min >= 11 && max <= 14);
+  const reviewed = buildDepthGeoTiff(faulty, "reviewed");
+  assert.equal(reviewed.length, tiff.length);
+});
+
+test("Survey QA Report is deterministic, includes beam statistics, overlap comparison and density", () => {
+  const report = buildSurveyQaReport(faulty, "raw");
+  assert.equal(report, buildSurveyQaReport(faulty, "raw"));
+  for (const heading of [
+    "# Survey QA Report",
+    "## Inputs",
+    "## Coverage and density",
+    "## Beam quality statistics",
+    "## Overlapping survey lines",
+    "## Events",
+  ]) {
+    assert.ok(report.includes(heading), heading);
+  }
+  assert.ok(report.includes("SUSPECT_DEPTH beams (slope-aware) | 1"));
+  assert.ok(report.includes("| 1 | 2 | 1096 |"));
+  assert.ok(report.includes("| 50 | 1000 | 1000 | 1 | 0 | 0.10 |"));
+  assert.ok(report.includes("NAVIGATION_GAP"));
+  assert.ok(!/generated_at|measured_at|current_time/i.test(report));
+});
+
+test("Second real cruise B00156 is available through the shared georeferenced import", async () => {
+  const dir = path.join(ROOT, "real-data", "noaa-b00156");
+  const read = (name) => fs.readFileSync(path.join(dir, name), "utf8");
+  const files = {
+    beams: { name: "88209-0320_beams.csv", text: read("88209-0320_beams.csv") },
+    area: { name: "area.geojson", text: read("area.geojson") },
+    config: { name: "config.json", text: read("config.json") },
+  };
+  const result = await processGeoreferencedSurvey(files, {
+    synthetic: false,
+    dataset: "real:noaa-b00156-88209-0320",
+    provenance: JSON.parse(read("provenance.json")),
+  });
+  assert.equal(result.counts.pings, 195);
+  assert.equal(result.counts.beams, 2820);
+  assert.equal(result.counts.suspectBeams, 3);
+  assert.equal(result.counts.untestedBeams, 1);
+  assert.equal(result.counts.totalCells, 4356);
+  assert.equal(result.counts.rawFilledCells, 1186);
+  assert.equal(result.events.length, 3);
+  assert.equal(result.summary.provenance.cruise_id, "B00156");
+  const verification = JSON.parse(read("verification.json"));
+  assert.equal(verification.all_normalized_rows_match_mblist, true);
+  assert.equal(verification.all_noaa_xyz_rows_match_mblist, true);
+  assert.ok(verification.matched_sample_count >= 10);
 });

@@ -291,6 +291,8 @@ async function main() {
         api.exportEvents();
         api.exportGaps();
         api.exportSummary();
+        api.exportGeoTiff();
+        api.exportQaReport();
         const afterMode = api.getState().mode;
         api.setMode("raw");
         api.selectEvent(1);
@@ -387,29 +389,57 @@ async function main() {
     }
     console.log("Cached demo switch while offline OK.");
 
-    /* Real public NOAA B00155 fragment (separate georeferenced import path). */
-    await client.evaluate(`document.querySelector('#dataset-switch button[data-dataset="real"]').click(); true`, false);
-    const realDeadline = Date.now() + 20000;
-    let realSummary = null;
-    while (Date.now() < realDeadline) {
-      realSummary = await client.evaluate(`window.__riverReplay.getSummary()`, false);
-      if (realSummary && realSummary.kind === "georeferenced_beams" && realSummary.dataset === "real") break;
-      await sleep(150);
-    }
-    if (!realSummary || realSummary.kind !== "georeferenced_beams" || realSummary.counts.beam_count !== 6832) {
-      throw new Error("Real NOAA fragment did not load.");
-    }
-    console.log("Real NOAA fragment OK:", JSON.stringify({ dataset: realSummary.dataset, synthetic: realSummary.synthetic, pings: realSummary.counts.ping_count, beams: realSummary.counts.beam_count, coverage_raw_filled: realSummary.coverage.raw.filled_cells }));
-    await client.evaluate(`document.getElementById("toast").classList.remove("visible"); true`, false);
-    if (options.screenshots) {
-      const docs = path.join(ROOT, "docs");
-      fs.mkdirSync(docs, { recursive: true });
+    /* Real public NOAA fragments (multiple real cruises, separate georeferenced import). */
+    const realDatasets = [
+      { key: "real:noaa-b00155-88219-0730", beams: 6832, pings: 480, screenshot: "screenshot-real.png" },
+      { key: "real:noaa-b00156-88209-0320", beams: 2820, pings: 195, screenshot: "screenshot-real-b00156.png" },
+    ];
+    for (const dataset of realDatasets) {
       await client.evaluate(
-        `(async () => { window.__riverReplay.selectEvent(0); await new Promise(r => setTimeout(r, 150)); return true; })()`,
-        true
+        `document.querySelector('#dataset-switch button[data-dataset="${dataset.key}"]').click(); true`,
+        false
       );
-      const realShot = await client.send("Page.captureScreenshot", { format: "png" });
-      fs.writeFileSync(path.join(docs, "screenshot-real.png"), Buffer.from(realShot.data, "base64"));
+      const realDeadline = Date.now() + 20000;
+      let realSummary = null;
+      while (Date.now() < realDeadline) {
+        realSummary = await client.evaluate(`window.__riverReplay.getSummary()`, false);
+        if (
+          realSummary &&
+          realSummary.kind === "georeferenced_beams" &&
+          realSummary.dataset === dataset.key
+        ) {
+          break;
+        }
+        await sleep(150);
+      }
+      if (
+        !realSummary ||
+        realSummary.kind !== "georeferenced_beams" ||
+        realSummary.counts.beam_count !== dataset.beams
+      ) {
+        throw new Error(`Real NOAA fragment did not load: ${dataset.key}`);
+      }
+      console.log(
+        "Real NOAA fragment OK:",
+        JSON.stringify({
+          dataset: realSummary.dataset,
+          synthetic: realSummary.synthetic,
+          pings: realSummary.counts.ping_count,
+          beams: realSummary.counts.beam_count,
+          coverage_raw_filled: realSummary.coverage.raw.filled_cells,
+        })
+      );
+      if (options.screenshots) {
+        const docs = path.join(ROOT, "docs");
+        fs.mkdirSync(docs, { recursive: true });
+        await client.evaluate(`document.getElementById("toast").classList.remove("visible"); true`, false);
+        await client.evaluate(
+          `(async () => { window.__riverReplay.selectEvent(0); await new Promise(r => setTimeout(r, 150)); return true; })()`,
+          true
+        );
+        const realShot = await client.send("Page.captureScreenshot", { format: "png" });
+        fs.writeFileSync(path.join(docs, dataset.screenshot), Buffer.from(realShot.data, "base64"));
+      }
     }
     /* Return to the faulty synthetic demo for the standard screenshots. */
     await client.evaluate(`document.querySelector('#dataset-switch button[data-dataset="faulty"]').click(); true`, false);
@@ -421,6 +451,47 @@ async function main() {
       await sleep(150);
     }
     if (!backState || backState.dataset !== "faulty") throw new Error("Could not return to faulty demo.");
+
+    /* P0/P1/P2 UI features: density, overlap, QA dialog and 3D view. */
+    const featureCheck = await client.evaluate(
+      `(() => {
+        const api = window.__riverReplay;
+        api.setLayer("density");
+        const densityLayer = api.getState().layer;
+        api.setLayer("overlap");
+        const overlapLayer = api.getState().layer;
+        const overlapNote = document.getElementById("overlap-note").textContent;
+        api.setLayer("depth");
+        document.getElementById("open-qa").click();
+        const dialogOpen = document.getElementById("qa-dialog").open;
+        const beamText = document.getElementById("qa-content").textContent;
+        document.querySelector('#qa-tabs button[data-qa="overlap"]').click();
+        const overlapText = document.getElementById("qa-content").textContent;
+        document.querySelector('#qa-tabs button[data-qa="density"]').click();
+        const densityText = document.getElementById("qa-content").textContent;
+        document.getElementById("qa-close").click();
+        api.setViewMode("3d");
+        const state3d = api.getState();
+        const terrainVisible = !document.getElementById("terrain3d").classList.contains("hidden");
+        api.setViewMode("2d");
+        return { densityLayer, overlapLayer, overlapNote, dialogOpen, beamText, overlapText, densityText, viewMode: state3d.viewMode, terrainVisible };
+      })()`,
+      false
+    );
+    if (
+      featureCheck.densityLayer !== "density" ||
+      featureCheck.overlapLayer !== "overlap" ||
+      !featureCheck.overlapNote.includes("Overlap comparison") ||
+      !featureCheck.dialogOpen ||
+      !featureCheck.beamText.includes("SUSPECT_DEPTH") ||
+      !featureCheck.overlapText.includes("Shared cells") ||
+      !featureCheck.densityText.includes("Max density") ||
+      featureCheck.viewMode !== "3d" ||
+      !featureCheck.terrainVisible
+    ) {
+      throw new Error(`Feature check failed: ${JSON.stringify(featureCheck).slice(0, 500)}`);
+    }
+    console.log("Density/overlap/QA/3D feature check OK.");
 
     if (options.screenshots) {
       const docs = path.join(ROOT, "docs");
@@ -440,6 +511,14 @@ async function main() {
       );
       shot = await client.send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(path.join(docs, "screenshot.png"), Buffer.from(shot.data, "base64"));
+      /* 3D bathymetry view of the same state. */
+      await client.evaluate(
+        `(async () => { const api = window.__riverReplay; api.setViewMode("3d"); await new Promise(r => setTimeout(r, 200)); return true; })()`,
+        true
+      );
+      shot = await client.send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(docs, "screenshot-3d.png"), Buffer.from(shot.data, "base64"));
+      await client.evaluate(`window.__riverReplay.setViewMode("2d"); true`, false);
       console.log("Screenshots written to docs/screenshot.png and docs/screenshot-gap.png");
     }
 
