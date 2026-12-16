@@ -5,7 +5,7 @@
  * Worker, the UI for state replay, and the Node test runner.
  */
 
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "1.0.0";
 
 export const FLAGS = Object.freeze({
   SUSPECT_DEPTH: 1,
@@ -17,12 +17,14 @@ export const NAV_STATUS = Object.freeze({
   NO_NAV: 0,
   FIX: 1,
   INTERPOLATED: 2,
+  GEOREF: 3,
 });
 
 export const NAV_STATUS_LABEL = Object.freeze({
   0: "NO_NAV",
   1: "FIX",
   2: "INTERPOLATED",
+  3: "GEOREF",
 });
 
 export const EARTH_RADIUS_M = 6371008.8;
@@ -47,6 +49,16 @@ export const BEAM_FIELDS = [
   "along_m",
   "depth_m",
 ];
+export const GEOREF_FIELDS = [
+  "t",
+  "line_id",
+  "ping_id",
+  "beam_id",
+  "lon",
+  "lat",
+  "depth_m",
+];
+export const GEOREF_OPTIONAL_FIELDS = ["across_m", "heading_deg"];
 
 /* ------------------------------------------------------------------ */
 /* Time and formatting                                                 */
@@ -481,6 +493,158 @@ export function parseConfigJson(text, fileName = "config.json") {
     config[key] = value;
   }
   return { config, errors };
+}
+
+/**
+ * Parse a separate import of georeferenced beams (for example an MB-System
+ * mblist export).  Required columns are t,line_id,ping_id,beam_id,lon,lat,depth_m;
+ * across_m and heading_deg are optional and are used only for the profile axis.
+ */
+export function parseGeoreferencedBeamsCsv(text, fileName = "georef_beams.csv") {
+  const errors = [];
+  const lines = splitCsvText(text ?? "");
+  const result = {
+    rows: [],
+    rowCount: 0,
+    exactDuplicates: 0,
+    hasAcross: false,
+    hasHeading: false,
+    errors,
+  };
+  let headerIndex = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].trim() !== "") {
+      headerIndex = i;
+      break;
+    }
+  }
+  if (headerIndex === -1) {
+    errors.push(makeError(fileName, 1, "CSV_HEADER", "File is empty; expected a CSV header."));
+    return result;
+  }
+  const header = parseCsvLine(lines[headerIndex]).map((x) => x.trim());
+  const requiredOk =
+    header.length >= GEOREF_FIELDS.length &&
+    GEOREF_FIELDS.every((name, i) => header[i] === name);
+  const optionalOk =
+    header.length === GEOREF_FIELDS.length + GEOREF_OPTIONAL_FIELDS.length &&
+    GEOREF_OPTIONAL_FIELDS.every((name, i) => header[GEOREF_FIELDS.length + i] === name);
+  if (!requiredOk || (header.length !== GEOREF_FIELDS.length && !optionalOk)) {
+    errors.push(
+      makeError(
+        fileName,
+        headerIndex + 1,
+        "CSV_HEADER",
+        `Unexpected georeferenced beam header. Expected ${GEOREF_FIELDS.join(",")} with optional ${GEOREF_OPTIONAL_FIELDS.join(",")}; got: ${header.join(",")}`
+      )
+    );
+    return result;
+  }
+  const columnCount = header.length;
+  result.hasAcross = columnCount > GEOREF_FIELDS.length;
+  result.hasHeading = columnCount > GEOREF_FIELDS.length + 1;
+
+  const byKey = new Map();
+  const pingTimes = new Map();
+  for (let i = headerIndex + 1; i < lines.length; i++) {
+    const rawLine = lines[i];
+    if (rawLine.trim() === "") continue;
+    const lineNo = i + 1;
+    result.rowCount++;
+    const rawFields = parseCsvLine(rawLine);
+    if (rawFields.length !== columnCount) {
+      errors.push(
+        makeError(
+          fileName,
+          lineNo,
+          "FIELD_COUNT",
+          `Expected ${columnCount} fields, got ${rawFields.length}.`
+        )
+      );
+      continue;
+    }
+    const values = rawFields.map((x) => x.trim());
+    const [tRaw, lineId, pingId, beamRaw, lonRaw, latRaw, depthRaw] = values;
+    const tMs = parseUtcMs(tRaw);
+    const beamId = parseInteger(beamRaw);
+    const lon = parseFiniteNumber(lonRaw);
+    const lat = parseFiniteNumber(latRaw);
+    const depth = parseFiniteNumber(depthRaw);
+    const across = result.hasAcross ? parseFiniteNumber(values[7]) : null;
+    const heading = result.hasHeading ? parseFiniteNumber(values[8]) : null;
+
+    let rowError = null;
+    if (tMs === null) rowError = "Invalid or missing UTC time.";
+    else if (lineId === "" || pingId === "") rowError = "Empty line_id or ping_id.";
+    else if (beamId === null || beamId < 0) rowError = "beam_id must be a non-negative integer.";
+    else if (lon === null || lat === null || depth === null) rowError = "Invalid or empty numeric field.";
+    else if (lon < -180 || lon > 180) rowError = "Longitude outside [-180, 180].";
+    else if (lat < -90 || lat > 90) rowError = "Latitude outside [-90, 90].";
+    else if (depth < 0) rowError = "Negative depth is not allowed.";
+    else if (result.hasAcross && across === null) rowError = "Invalid across_m field.";
+    else if (result.hasHeading && (heading === null || heading < 0 || heading > 360)) {
+      rowError = "Invalid heading_deg field.";
+    }
+    if (rowError) {
+      errors.push(makeError(fileName, lineNo, "INVALID_GEOREF_BEAM", rowError));
+      continue;
+    }
+
+    const key = `${lineId}\u0000${pingId}\u0000${beamId}`;
+    const canonical = rawFields.join("\u0001");
+    const existing = byKey.get(key);
+    if (existing) {
+      if (existing.canonical === canonical) {
+        result.exactDuplicates++;
+      } else {
+        errors.push(
+          makeError(
+            fileName,
+            lineNo,
+            "DUPLICATE_BEAM_KEY",
+            `Contradictory duplicate beam key (${lineId}, ${pingId}, ${beamId}); first occurrence is at line ${existing.row.sourceLine}.`
+          )
+        );
+      }
+      continue;
+    }
+    const pingKey = `${lineId}\u0000${pingId}`;
+    const knownPingTime = pingTimes.get(pingKey);
+    if (knownPingTime !== undefined && knownPingTime !== tMs) {
+      errors.push(
+        makeError(
+          fileName,
+          lineNo,
+          "PING_TIME_MISMATCH",
+          `Beam time ${tRaw} differs from the first time recorded for line ${lineId}, ping ${pingId}.`
+        )
+      );
+      continue;
+    }
+    const row = {
+      tMs,
+      lineId,
+      pingId,
+      beamId,
+      lon,
+      lat,
+      depthM: depth,
+      acrossM: across,
+      headingDeg: heading,
+      sourceLine: lineNo,
+      canonical,
+    };
+    pingTimes.set(pingKey, tMs);
+    byKey.set(key, { row, canonical });
+    result.rows.push(row);
+  }
+  result.rows.sort((a, b) => {
+    if (a.tMs !== b.tMs) return a.tMs - b.tMs;
+    if (a.lineId !== b.lineId) return compareIds(a.lineId, b.lineId);
+    if (a.pingId !== b.pingId) return compareIds(a.pingId, b.pingId);
+    return a.beamId - b.beamId;
+  });
+  return result;
 }
 
 export function parseAreaGeoJson(text, fileName = "area.geojson", origin) {
@@ -975,6 +1139,7 @@ export async function processSurvey(files, options = {}) {
   const result = {
     schema: 1,
     version: APP_VERSION,
+    kind: "survey",
     synthetic: options.synthetic === true,
     dataset: options.dataset || null,
     files: { nav: navName, beams: beamsName, area: areaName, config: configName },
@@ -1190,6 +1355,7 @@ export async function processSurvey(files, options = {}) {
   result.summary = {
     schema_version: "1.0",
     version: APP_VERSION,
+    kind: "survey",
     synthetic: result.synthetic,
     dataset: result.dataset,
     inputs,
@@ -1250,6 +1416,425 @@ export async function processSurvey(files, options = {}) {
     },
   };
 
+  return result;
+}
+
+/**
+ * Process a separate import of already georeferenced beams:
+ *   t,line_id,ping_id,beam_id,lon,lat,depth_m[,across_m,heading_deg]
+ *
+ * No vessel navigation file and no beam-offset georeferencing are used. Beam
+ * coordinates from the input are projected only to the local metric grid.
+ */
+export async function processGeoreferencedSurvey(files, options = {}) {
+  const beamsName = files?.beams?.name || "georef_beams.csv";
+  const areaName = files?.area?.name || "area.geojson";
+  const configName = files?.config?.name || "config.json";
+  const beamsText = files?.beams?.text ?? "";
+  const areaText = files?.area?.text ?? "";
+  const configText = files?.config?.text ?? "";
+
+  const allErrors = [];
+  const configParsed = parseConfigJson(configText, configName);
+  const config = configParsed.config;
+  allErrors.push(...configParsed.errors);
+  const areaParsed = parseAreaGeoJson(areaText, areaName, config);
+  allErrors.push(...areaParsed.errors);
+  const ringsLocal = areaParsed.ringsLocal;
+  const beamsParsed = parseGeoreferencedBeamsCsv(beamsText, beamsName);
+  allErrors.push(...beamsParsed.errors);
+
+  const grid = {
+    originE: 0,
+    originN: 0,
+    cellM: config.cell_m,
+    cols: 0,
+    rows: 0,
+    cellCount: 0,
+    totalCells: 0,
+    inside: new Uint8Array(0),
+    finalCountsRaw: new Uint32Array(0),
+    finalCountsRev: new Uint32Array(0),
+    finalMedianRaw: new Float32Array(0),
+    finalMedianRev: new Float32Array(0),
+    depthMin: 0,
+    depthMax: 0,
+    countMax: 0,
+  };
+  if (ringsLocal && ringsLocal.length > 0) {
+    const outer = ringsLocal[0];
+    let minE = Infinity;
+    let maxE = -Infinity;
+    let minN = Infinity;
+    let maxN = -Infinity;
+    for (const p of outer) {
+      if (p.e < minE) minE = p.e;
+      if (p.e > maxE) maxE = p.e;
+      if (p.n < minN) minN = p.n;
+      if (p.n > maxN) maxN = p.n;
+    }
+    const roundMm = (v) => Math.round(v * 1000) / 1000;
+    const originE = roundMm(minE);
+    const originN = roundMm(minN);
+    const cellM = config.cell_m;
+    const cols = Math.max(0, Math.ceil((roundMm(maxE) - originE) / cellM - 1e-9));
+    const rows = Math.max(0, Math.ceil((roundMm(maxN) - originN) / cellM - 1e-9));
+    const cellCount = cols * rows;
+    const inside = new Uint8Array(cellCount);
+    let totalCells = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cx = originE + (c + 0.5) * cellM;
+        const cy = originN + (r + 0.5) * cellM;
+        if (pointInRings(ringsLocal, cx, cy)) {
+          inside[r * cols + c] = 1;
+          totalCells++;
+        }
+      }
+    }
+    Object.assign(grid, { originE, originN, cellM, cols, rows, cellCount, totalCells, inside });
+  }
+
+  /* Group the sorted beams into pings. */
+  const pingGroups = [];
+  let currentPing = null;
+  for (const row of beamsParsed.rows) {
+    const key = `${row.lineId}\u0000${row.pingId}`;
+    if (!currentPing || currentPing.key !== key) {
+      currentPing = {
+        key,
+        lineId: row.lineId,
+        pingId: row.pingId,
+        tMs: row.tMs,
+        rows: [],
+      };
+      pingGroups.push(currentPing);
+    }
+    currentPing.rows.push(row);
+  }
+  const P = pingGroups.length;
+  let N = 0;
+  for (const group of pingGroups) N += group.rows.length;
+
+  const pings = {
+    count: P,
+    timeMs: new Float64Array(P),
+    lineId: new Array(P),
+    pingId: new Array(P),
+    start: new Uint32Array(P),
+    length: new Uint32Array(P),
+    navStatus: new Uint8Array(P),
+    navE: new Float64Array(P),
+    navN: new Float64Array(P),
+    navHeading: new Float64Array(P),
+    navReason: new Array(P),
+  };
+  const beams = {
+    count: N,
+    pingIndex: new Uint32Array(N),
+    beamId: new Uint16Array(N),
+    acrossM: new Float32Array(N),
+    alongM: new Float32Array(N),
+    depthM: new Float32Array(N),
+    localMedian: new Float32Array(N),
+    deviation: new Float32Array(N),
+    flags: new Uint8Array(N),
+    E: new Float64Array(N),
+    N: new Float64Array(N),
+    cellRaw: new Int32Array(N),
+    cellRev: new Int32Array(N),
+    sourceLine: new Uint32Array(N),
+  };
+
+  let beamCursor = 0;
+  let suspectBeams = 0;
+  let untestedBeams = 0;
+  for (let p = 0; p < P; p++) {
+    const group = pingGroups[p];
+    pings.timeMs[p] = group.tMs;
+    pings.lineId[p] = group.lineId;
+    pings.pingId[p] = group.pingId;
+    pings.start[p] = beamCursor;
+    pings.length[p] = group.rows.length;
+    pings.navStatus[p] = NAV_STATUS.GEOREF;
+    const flagInfo = computePingFlags(group.rows, config.spike_m);
+    for (let j = 0; j < group.rows.length; j++) {
+      const row = group.rows[j];
+      const info = flagInfo[j];
+      const idx = beamCursor + j;
+      const local = lonLatToLocal(row.lon, row.lat, config);
+      const cellRaw = beamCellIndex(local.e, local.n, grid);
+      const cellRev = cellRaw >= 0 && !(info.flags & FLAGS.SUSPECT_DEPTH) ? cellRaw : -1;
+      if (info.flags & FLAGS.SUSPECT_DEPTH) suspectBeams++;
+      if (info.flags & FLAGS.UNTESTED) untestedBeams++;
+      beams.pingIndex[idx] = p;
+      beams.beamId[idx] = row.beamId;
+      beams.acrossM[idx] = row.acrossM !== null ? row.acrossM : row.beamId;
+      beams.alongM[idx] = 0;
+      beams.depthM[idx] = row.depthM;
+      beams.localMedian[idx] = info.median;
+      beams.deviation[idx] = info.deviation;
+      beams.flags[idx] = info.flags;
+      beams.E[idx] = local.e;
+      beams.N[idx] = local.n;
+      beams.cellRaw[idx] = cellRaw;
+      beams.cellRev[idx] = cellRev;
+      beams.sourceLine[idx] = row.sourceLine;
+    }
+    beamCursor += group.rows.length;
+  }
+
+  const prefix = {
+    suspectByPing: new Uint32Array(P + 1),
+    noNavByPing: new Uint32Array(P + 1),
+    beamsByPing: new Uint32Array(P + 1),
+    coverageRawByPing: new Uint32Array(P + 1),
+    coverageRevByPing: new Uint32Array(P + 1),
+  };
+  const seenRaw = new Uint8Array(grid.cellCount);
+  const seenRev = new Uint8Array(grid.cellCount);
+  let seenRawCount = 0;
+  let seenRevCount = 0;
+  for (let p = 0; p < P; p++) {
+    let pingSuspect = 0;
+    for (let b = pings.start[p]; b < pings.start[p] + pings.length[p]; b++) {
+      if (beams.flags[b] & FLAGS.SUSPECT_DEPTH) pingSuspect++;
+      const cr = beams.cellRaw[b];
+      if (cr >= 0 && !seenRaw[cr]) {
+        seenRaw[cr] = 1;
+        seenRawCount++;
+      }
+      const cv = beams.cellRev[b];
+      if (cv >= 0 && !seenRev[cv]) {
+        seenRev[cv] = 1;
+        seenRevCount++;
+      }
+    }
+    prefix.suspectByPing[p + 1] = prefix.suspectByPing[p] + pingSuspect;
+    prefix.noNavByPing[p + 1] = 0;
+    prefix.beamsByPing[p + 1] = pings.start[p] + pings.length[p];
+    prefix.coverageRawByPing[p + 1] = seenRawCount;
+    prefix.coverageRevByPing[p + 1] = seenRevCount;
+  }
+
+  const result = {
+    schema: 1,
+    version: APP_VERSION,
+    kind: "georef",
+    synthetic: options.synthetic === true,
+    dataset: options.dataset || null,
+    provenance: options.provenance || null,
+    files: { nav: null, beams: beamsName, area: areaName, config: configName },
+    config,
+    errors: allErrors,
+    duplicates: {
+      nav: 0,
+      beams: beamsParsed.exactDuplicates,
+      total: beamsParsed.exactDuplicates,
+    },
+    rows: { nav: 0, beams: beamsParsed.rowCount },
+    navParsed: { invalidFixes: 0, validPositions: 0, positions: 0 },
+    area: { ringsLocal, synthetic: options.synthetic === true },
+    georef: {
+      hasAcross: beamsParsed.hasAcross,
+      hasHeading: beamsParsed.hasHeading,
+    },
+    nav: {
+      count: 0,
+      timeMs: new Float64Array(0),
+      E: new Float64Array(0),
+      N: new Float64Array(0),
+      headingDeg: new Float64Array(0),
+      sourceLine: new Uint32Array(0),
+    },
+    pings,
+    beams,
+    grid,
+    prefix,
+    events: [],
+    counts: {
+      navRows: 0,
+      beamRows: beamsParsed.rowCount,
+      navValidPositions: 0,
+      navInvalidFixes: 0,
+      pings: P,
+      beams: N,
+      noNavPings: 0,
+      noNavBeams: 0,
+      suspectBeams,
+      untestedBeams,
+      rawFilledCells: 0,
+      reviewedFilledCells: 0,
+      totalCells: grid.totalCells,
+      rawEmptyCells: grid.totalCells,
+      reviewedEmptyCells: grid.totalCells,
+      rawCoverage: 0,
+      reviewedCoverage: 0,
+    },
+    summary: null,
+  };
+
+  if (P > 0) {
+    const rawState = new GridState(result, "raw");
+    rawState.rebuild(P - 1);
+    rawState.ensureMedians();
+    const revState = new GridState(result, "reviewed");
+    revState.rebuild(P - 1);
+    revState.ensureMedians();
+    grid.finalCountsRaw = rawState.counts.slice();
+    grid.finalMedianRaw = rawState.medians.slice();
+    grid.finalCountsRev = revState.counts.slice();
+    grid.finalMedianRev = revState.medians.slice();
+    let depthMin = Infinity;
+    let depthMax = -Infinity;
+    let countMax = 0;
+    for (let c = 0; c < grid.cellCount; c++) {
+      if (!grid.inside[c]) continue;
+      if (grid.finalCountsRaw[c] > countMax) countMax = grid.finalCountsRaw[c];
+      if (grid.finalCountsRaw[c] > 0) {
+        const m = grid.finalMedianRaw[c];
+        if (m < depthMin) depthMin = m;
+        if (m > depthMax) depthMax = m;
+      }
+    }
+    grid.depthMin = Number.isFinite(depthMin) ? depthMin : 0;
+    grid.depthMax = Number.isFinite(depthMax) ? depthMax : 0;
+    grid.countMax = countMax;
+  } else {
+    grid.finalCountsRaw = new Uint32Array(grid.cellCount);
+    grid.finalMedianRaw = new Float32Array(grid.cellCount);
+    grid.finalCountsRev = new Uint32Array(grid.cellCount);
+    grid.finalMedianRev = new Float32Array(grid.cellCount);
+  }
+  const rawFilled = P > 0 ? prefix.coverageRawByPing[P] : 0;
+  const revFilled = P > 0 ? prefix.coverageRevByPing[P] : 0;
+  result.counts.rawFilledCells = rawFilled;
+  result.counts.reviewedFilledCells = revFilled;
+  result.counts.rawEmptyCells = Math.max(0, grid.totalCells - rawFilled);
+  result.counts.reviewedEmptyCells = Math.max(0, grid.totalCells - revFilled);
+  result.counts.rawCoverage = grid.totalCells > 0 ? rawFilled / grid.totalCells : 0;
+  result.counts.reviewedCoverage = grid.totalCells > 0 ? revFilled / grid.totalCells : 0;
+
+  const events = [];
+  for (let b = 0; b < N; b++) {
+    if (!(beams.flags[b] & FLAGS.SUSPECT_DEPTH)) continue;
+    const p = beams.pingIndex[b];
+    events.push({
+      type: "SUSPECT_DEPTH",
+      startMs: pings.timeMs[p],
+      endMs: pings.timeMs[p],
+      focusMs: pings.timeMs[p],
+      pingIndex: p,
+      beamIndex: b,
+      lineId: pings.lineId[p],
+      pingId: pings.pingId[p],
+      beamId: beams.beamId[b],
+      value: roundTo(Math.abs(beams.deviation[b]), 3),
+      threshold: config.spike_m,
+      unit: "m",
+      file: beamsName,
+      line: beams.sourceLine[b],
+      startFile: beamsName,
+      startLine: beams.sourceLine[b],
+      endFile: beamsName,
+      endLine: beams.sourceLine[b],
+      affectedPings: null,
+      details: {
+        depth_m: roundTo(beams.depthM[b], 3),
+        local_median_m: roundTo(beams.localMedian[b], 3),
+        signed_deviation_m: roundTo(beams.deviation[b], 3),
+        across_m: roundTo(beams.acrossM[b], 3),
+        along_m: roundTo(beams.alongM[b], 3),
+      },
+    });
+  }
+  events.sort((a, b) => {
+    if (a.startMs !== b.startMs) return a.startMs - b.startMs;
+    if ((a.lineId ?? "") !== (b.lineId ?? "")) return compareIds(a.lineId ?? "", b.lineId ?? "");
+    if ((a.pingId ?? "") !== (b.pingId ?? "")) return compareIds(a.pingId ?? "", b.pingId ?? "");
+    return (a.beamId ?? 0) - (b.beamId ?? 0);
+  });
+  events.forEach((event, index) => {
+    event.id = `${event.type.toLowerCase()}-${index}`;
+  });
+  result.events = events;
+
+  const inputEntries = [
+    ["beams", beamsName, beamsText],
+    ["area", areaName, areaText],
+    ["config", configName, configText],
+  ];
+  const hashes = await Promise.all(inputEntries.map(([, , text]) => sha256Hex(text)));
+  const inputs = inputEntries.map(([, name], i) => ({
+    name,
+    sha256: hashes[i].sha256,
+    bytes: hashes[i].bytes,
+  }));
+  const suspectEventCount = events.length;
+  result.summary = {
+    schema_version: "1.0",
+    version: APP_VERSION,
+    kind: "georeferenced_beams",
+    synthetic: result.synthetic,
+    dataset: result.dataset,
+    provenance: result.provenance,
+    inputs,
+    parameters: {
+      max_gap_ms: config.max_gap_ms,
+      cell_m: config.cell_m,
+      spike_m: config.spike_m,
+      origin_lon: config.origin_lon,
+      origin_lat: config.origin_lat,
+    },
+    rows: {
+      nav_rows: 0,
+      beam_rows: beamsParsed.rowCount,
+    },
+    duplicates: {
+      nav_exact: 0,
+      beams_exact: beamsParsed.exactDuplicates,
+      total_exact: beamsParsed.exactDuplicates,
+    },
+    errors: {
+      count: allErrors.length,
+    },
+    counts: {
+      nav_rows: 0,
+      nav_valid_positions: 0,
+      nav_invalid_fixes: 0,
+      ping_count: P,
+      beam_count: N,
+      no_nav_pings: 0,
+      no_nav_beams: 0,
+      suspect_beams: suspectBeams,
+      untested_beams: untestedBeams,
+    },
+    coverage: {
+      cells_total: grid.totalCells,
+      raw: {
+        filled_cells: rawFilled,
+        empty_cells: result.counts.rawEmptyCells,
+        fraction: result.counts.rawCoverage,
+      },
+      reviewed: {
+        filled_cells: revFilled,
+        empty_cells: result.counts.reviewedEmptyCells,
+        fraction: result.counts.reviewedCoverage,
+      },
+    },
+    events: {
+      navigation_gaps: 0,
+      suspect_depth: suspectEventCount,
+      total: events.length,
+    },
+    grid: {
+      cols: grid.cols,
+      rows: grid.rows,
+      cell_m: config.cell_m,
+      origin_e: grid.originE,
+      origin_n: grid.originN,
+    },
+  };
   return result;
 }
 

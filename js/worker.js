@@ -1,10 +1,17 @@
-import { processSurvey, collectTransferables } from "./core.js";
+import {
+  processSurvey,
+  processGeoreferencedSurvey,
+  collectTransferables,
+} from "./core.js";
 
 self.onmessage = async (event) => {
   const message = event.data;
   if (!message || message.type !== "process") return;
   try {
-    const result = await processSurvey(message.files, message.options || {});
+    const result =
+      message.kind === "georef"
+        ? await processGeoreferencedSurvey(message.files, message.options || {})
+        : await processSurvey(message.files, message.options || {});
     const transfer = collectTransferables(result);
     self.postMessage({ id: message.id, ok: true, result }, transfer);
   } catch (error) {
