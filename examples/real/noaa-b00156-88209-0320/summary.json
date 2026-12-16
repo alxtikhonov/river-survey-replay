@@ -1,0 +1,136 @@
+{
+  "schema_version": "1.0",
+  "version": "1.1.0",
+  "kind": "georeferenced_beams",
+  "synthetic": false,
+  "dataset": "real:noaa-b00156-88209-0320",
+  "provenance": {
+    "title": "NOAA NCEI Multibeam Collection B00156 — file 88209-0320",
+    "dataset_id": "gov.noaa.ngdc.mgg.multibeam:B00156_Multibeam",
+    "cruise_id": "B00156",
+    "platform": "R/V Surveyor",
+    "cruise_dates": "1988-07-27 to 1988-08-05",
+    "area": "Seattle, Washington to Seattle, Washington; NOS EEZ",
+    "sonar": "SeaBeam multibeam sonar (MB-System format 15, SeaBeam Classic)",
+    "author": "National Oceanic and Atmospheric Administration (NOAA)",
+    "publisher": "NOAA National Centers for Environmental Information (NCEI)",
+    "principal_investigator": "William L. Stubblefield, NOAA National Ocean Service Chief Scientist",
+    "citation": "National Oceanic and Atmospheric Administration (NOAA) (1988): Multibeam collection for B00156: Multibeam data collected aboard Surveyor from 27-Jul-88 to 05-Aug-88, Seattle, Washington to Seattle, Washington. NOAA National Centers for Environmental Information.",
+    "source_url": "https://data.ngdc.noaa.gov/platforms/ocean/ships/surveyor/B00156/multibeam/data/version1/MB/",
+    "source_file_url": "https://data.ngdc.noaa.gov/platforms/ocean/ships/surveyor/B00156/multibeam/data/version1/MB/88209-0320.sbo.mb15",
+    "xyz_file_url": "https://data.ngdc.noaa.gov/platforms/ocean/ships/surveyor/B00156/multibeam/data/version1/MB/88209-0320.xyz",
+    "metadata_url": "https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ngdc.mgg.multibeam:B00156_Multibeam/xml",
+    "landing_page": "https://www.ngdc.noaa.gov/ships/surveyor/B00156_mb.html",
+    "license_note": "U.S. Government data from NOAA NCEI. The archived ISO metadata marks access/use as otherRestrictions and carries distribution/use liability notices, a 'not to be used for navigation' limitation and a raw-data disclaimer. These files are public archival data; the unmodified source file, NOAA XYZ file, metadata and derived MB-System fragment are redistributed here with attribution. Not for navigation; raw and not quality-controlled for survey acceptance.",
+    "fragment": {
+      "description": "195 pings / 2,820 valid beams from file 88209-0320, 1988-07-27T03:41:01.000Z to 1988-07-27T03:59:41.000Z.",
+      "time_start_utc": "1988-07-27T03:41:01.000Z",
+      "time_end_utc": "1988-07-27T03:59:41.000Z",
+      "pings": 195,
+      "beams": 2820,
+      "mblist_command": "mblist -I 88209-0320.sbo.mb15 -F15 -MA -OMN#XYzDH -X 88209-0320.mblist.tsv",
+      "mblist_version": "MB-System 5.8.2beta06 (mbari/mbsystem Docker image, sha256:106f502d9f97ee0e9f5d889726320d1ae73a95fb102069e357a0bb0b35b39668)",
+      "normalized_file": "88209-0320_beams.csv",
+      "normalized_columns": "t,line_id,ping_id,beam_id,lon,lat,depth_m,across_m,heading_deg"
+    }
+  },
+  "inputs": [
+    {
+      "name": "88209-0320_beams.csv",
+      "sha256": "90ab3605ac60e71ab5e9fad3817de7b35ba9e8a947a8759c5cda4cf88602bffa",
+      "bytes": 294212
+    },
+    {
+      "name": "area.geojson",
+      "sha256": "70507f20b6965dbf084843947b642786cab2291f284c96d52d73ff7b1bf6b098",
+      "bytes": 749
+    },
+    {
+      "name": "config.json",
+      "sha256": "8ecd49ad971694830191ef4823eb52c060b3a79c07d5c517d89c3c223d78d763",
+      "bytes": 119
+    }
+  ],
+  "parameters": {
+    "max_gap_ms": 2000,
+    "cell_m": 100,
+    "spike_m": 100,
+    "origin_lon": -146.99645,
+    "origin_lat": 58.601028
+  },
+  "rows": {
+    "nav_rows": 0,
+    "beam_rows": 2820
+  },
+  "duplicates": {
+    "nav_exact": 0,
+    "beams_exact": 0,
+    "total_exact": 0
+  },
+  "errors": {
+    "count": 0
+  },
+  "counts": {
+    "nav_rows": 0,
+    "nav_valid_positions": 0,
+    "nav_invalid_fixes": 0,
+    "ping_count": 195,
+    "beam_count": 2820,
+    "no_nav_pings": 0,
+    "no_nav_beams": 0,
+    "suspect_beams": 3,
+    "untested_beams": 1
+  },
+  "coverage": {
+    "cells_total": 4356,
+    "raw": {
+      "filled_cells": 1186,
+      "empty_cells": 3170,
+      "fraction": 0.27226813590449955
+    },
+    "reviewed": {
+      "filled_cells": 1186,
+      "empty_cells": 3170,
+      "fraction": 0.27226813590449955
+    }
+  },
+  "events": {
+    "navigation_gaps": 0,
+    "suspect_depth": 3,
+    "total": 3
+  },
+  "overlap": {
+    "tolerance_m": 100,
+    "raw": {
+      "mode": "raw",
+      "tolerance": 100,
+      "line_count": 1,
+      "max_abs_diff": 0,
+      "pairs": []
+    },
+    "reviewed": {
+      "mode": "reviewed",
+      "tolerance": 100,
+      "line_count": 1,
+      "max_abs_diff": 0,
+      "pairs": []
+    }
+  },
+  "density": {
+    "cell_area_m2": 10000,
+    "max_beams_per_cell": 6,
+    "max_beams_per_100m2": 0.06
+  },
+  "beam_quality": {
+    "distinct_beams": 16,
+    "beams_with_suspects": 3,
+    "beams_with_untested": 1
+  },
+  "grid": {
+    "cols": 66,
+    "rows": 66,
+    "cell_m": 100,
+    "origin_e": -3300,
+    "origin_n": -3300
+  }
+}

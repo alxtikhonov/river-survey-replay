@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "kind": "survey",
   "synthetic": true,
   "dataset": "clean",
@@ -73,6 +73,55 @@
     "navigation_gaps": 0,
     "suspect_depth": 0,
     "total": 0
+  },
+  "overlap": {
+    "tolerance_m": 1.5,
+    "raw": {
+      "mode": "raw",
+      "tolerance": 1.5,
+      "line_count": 2,
+      "max_abs_diff": 0.0375,
+      "pairs": [
+        {
+          "line_a": "1",
+          "line_b": "2",
+          "shared_cells": 1200,
+          "mean_diff": 0.002198,
+          "median_diff": 0.002,
+          "rms_diff": 0.010771,
+          "max_abs_diff": 0.0375,
+          "within_tolerance_fraction": 1
+        }
+      ]
+    },
+    "reviewed": {
+      "mode": "reviewed",
+      "tolerance": 1.5,
+      "line_count": 2,
+      "max_abs_diff": 0.0375,
+      "pairs": [
+        {
+          "line_a": "1",
+          "line_b": "2",
+          "shared_cells": 1200,
+          "mean_diff": 0.002198,
+          "median_diff": 0.002,
+          "rms_diff": 0.010771,
+          "max_abs_diff": 0.0375,
+          "within_tolerance_fraction": 1
+        }
+      ]
+    }
+  },
+  "density": {
+    "cell_area_m2": 4,
+    "max_beams_per_cell": 32,
+    "max_beams_per_100m2": 800
+  },
+  "beam_quality": {
+    "distinct_beams": 101,
+    "beams_with_suspects": 0,
+    "beams_with_untested": 0
   },
   "grid": {
     "cols": 42,

@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /*
- * Rebuild the static example exports from the checked-in demo inputs.
+ * Rebuild the static example exports from the checked-in demo and real inputs.
  *
  *   node tools/export_demo.mjs
  *
- * Writes examples/{clean,faulty}/{events.csv,gaps.geojson,summary.json}.
+ * Writes examples/{clean,faulty}/{events.csv,gaps.geojson,summary.json,
+ * bathymetry_raw.tif,survey-qa-report.md} and one directory per real dataset
+ * under examples/real/<dataset-id>/.
  */
 
 import fs from "node:fs/promises";
@@ -16,11 +18,13 @@ import {
   buildEventsCsv,
   buildGapsGeoJsonText,
   buildSummaryText,
+  buildDepthGeoTiff,
+  buildSurveyQaReport,
 } from "../js/core.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-async function loadFiles(dataset) {
+async function loadDemoFiles(dataset) {
   const dir = path.join(ROOT, "demo", dataset);
   const read = (name) => fs.readFile(path.join(dir, name), "utf8");
   return {
@@ -31,10 +35,7 @@ async function loadFiles(dataset) {
   };
 }
 
-for (const dataset of ["clean", "faulty"]) {
-  const files = await loadFiles(dataset);
-  const processed = await processSurvey(files, { synthetic: true, dataset });
-  const outDir = path.join(ROOT, "examples", dataset);
+async function writeExports(outDir, processed) {
   await fs.mkdir(outDir, { recursive: true });
   await fs.writeFile(path.join(outDir, "events.csv"), buildEventsCsv(processed), "utf8");
   await fs.writeFile(
@@ -43,34 +44,50 @@ for (const dataset of ["clean", "faulty"]) {
     "utf8"
   );
   await fs.writeFile(path.join(outDir, "summary.json"), buildSummaryText(processed), "utf8");
-  console.log(
-    `${dataset}: events=${processed.events.length}, gaps(raw)=${processed.counts.rawEmptyCells}, cells=${processed.counts.totalCells}`
+  await fs.writeFile(
+    path.join(outDir, "bathymetry_raw.tif"),
+    buildDepthGeoTiff(processed, "raw")
+  );
+  await fs.writeFile(
+    path.join(outDir, "survey-qa-report.md"),
+    buildSurveyQaReport(processed, "raw"),
+    "utf8"
   );
 }
 
-/* Real NOAA B00155 georeferenced fragment (separate import path). */
-const realDir = path.join(ROOT, "real-data", "noaa-b00155");
-const realRead = (name) => fs.readFile(path.join(realDir, name), "utf8");
-const realFiles = {
-  beams: { name: "88219-0730_beams.csv", text: await realRead("88219-0730_beams.csv") },
-  area: { name: "area.geojson", text: await realRead("area.geojson") },
-  config: { name: "config.json", text: await realRead("config.json") },
-};
-const realProvenance = JSON.parse(await realRead("provenance.json"));
-const realProcessed = await processGeoreferencedSurvey(realFiles, {
-  synthetic: false,
-  dataset: "real",
-  provenance: realProvenance,
-});
-const realOutDir = path.join(ROOT, "examples", "real");
-await fs.mkdir(realOutDir, { recursive: true });
-await fs.writeFile(path.join(realOutDir, "events.csv"), buildEventsCsv(realProcessed), "utf8");
-await fs.writeFile(
-  path.join(realOutDir, "gaps.geojson"),
-  buildGapsGeoJsonText(realProcessed, "raw"),
-  "utf8"
+for (const dataset of ["clean", "faulty"]) {
+  const files = await loadDemoFiles(dataset);
+  const processed = await processSurvey(files, { synthetic: true, dataset });
+  const outDir = path.join(ROOT, "examples", dataset);
+  await writeExports(outDir, processed);
+  console.log(
+    `${dataset}: events=${processed.events.length}, gaps(raw)=${processed.counts.rawEmptyCells}, cells=${processed.counts.totalCells}, suspects=${processed.counts.suspectBeams}`
+  );
+}
+
+/* Real NOAA fragments listed in real-data/manifest.json (separate import path). */
+const manifest = JSON.parse(
+  await fs.readFile(path.join(ROOT, "real-data", "manifest.json"), "utf8")
 );
-await fs.writeFile(path.join(realOutDir, "summary.json"), buildSummaryText(realProcessed), "utf8");
-console.log(
-  `real: events=${realProcessed.events.length}, gaps(raw)=${realProcessed.counts.rawEmptyCells}, cells=${realProcessed.counts.totalCells}, pings=${realProcessed.counts.pings}, beams=${realProcessed.counts.beams}`
-);
+const realRoot = path.join(ROOT, "examples", "real");
+await fs.rm(realRoot, { recursive: true, force: true });
+for (const entry of manifest.datasets || []) {
+  const dir = path.join(ROOT, "real-data", entry.directory);
+  const read = (name) => fs.readFile(path.join(dir, name), "utf8");
+  const files = {
+    beams: { name: entry.beams, text: await read(entry.beams) },
+    area: { name: entry.area, text: await read(entry.area) },
+    config: { name: entry.config, text: await read(entry.config) },
+  };
+  const provenance = JSON.parse(await read(entry.provenance));
+  const processed = await processGeoreferencedSurvey(files, {
+    synthetic: false,
+    dataset: `real:${entry.id}`,
+    provenance,
+  });
+  const outDir = path.join(realRoot, entry.id);
+  await writeExports(outDir, processed);
+  console.log(
+    `real:${entry.id}: events=${processed.events.length}, gaps(raw)=${processed.counts.rawEmptyCells}, cells=${processed.counts.totalCells}, pings=${processed.counts.pings}, beams=${processed.counts.beams}, suspects=${processed.counts.suspectBeams}`
+  );
+}

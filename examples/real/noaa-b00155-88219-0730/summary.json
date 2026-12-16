@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "kind": "georeferenced_beams",
   "synthetic": false,
-  "dataset": "real",
+  "dataset": "real:noaa-b00155-88219-0730",
   "provenance": {
     "title": "NOAA NCEI Multibeam Collection B00155 — file 88219-0730",
     "dataset_id": "gov.noaa.ngdc.mgg.multibeam:B00155_Multibeam",
@@ -78,7 +78,7 @@
     "beam_count": 6832,
     "no_nav_pings": 0,
     "no_nav_beams": 0,
-    "suspect_beams": 2,
+    "suspect_beams": 4,
     "untested_beams": 13
   },
   "coverage": {
@@ -96,8 +96,35 @@
   },
   "events": {
     "navigation_gaps": 0,
-    "suspect_depth": 2,
-    "total": 2
+    "suspect_depth": 4,
+    "total": 4
+  },
+  "overlap": {
+    "tolerance_m": 20,
+    "raw": {
+      "mode": "raw",
+      "tolerance": 20,
+      "line_count": 1,
+      "max_abs_diff": 0,
+      "pairs": []
+    },
+    "reviewed": {
+      "mode": "reviewed",
+      "tolerance": 20,
+      "line_count": 1,
+      "max_abs_diff": 0,
+      "pairs": []
+    }
+  },
+  "density": {
+    "cell_area_m2": 2500,
+    "max_beams_per_cell": 6,
+    "max_beams_per_100m2": 0.24
+  },
+  "beam_quality": {
+    "distinct_beams": 16,
+    "beams_with_suspects": 3,
+    "beams_with_untested": 4
   },
   "grid": {
     "cols": 36,
