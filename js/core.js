@@ -5,7 +5,7 @@
  * Worker, the UI for state replay, and the Node test runner.
  */
 
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "1.1.0";
 
 export const FLAGS = Object.freeze({
   SUSPECT_DEPTH: 1,
@@ -825,6 +825,178 @@ export function findPingIndex(times, timeMs) {
   return lo - 1;
 }
 
+/**
+ * Per-beam quality statistics across all pings in a dataset.
+ * Deviation is the slope-aware residual (depth - predicted).
+ */
+export function computeBeamQualityStats(processed) {
+  const beams = processed.beams;
+  const stats = new Map();
+  for (let b = 0; b < beams.count; b++) {
+    const id = beams.beamId[b];
+    let item = stats.get(id);
+    if (!item) {
+      item = {
+        beamId: id,
+        total: 0,
+        tested: 0,
+        suspect: 0,
+        untested: 0,
+        sumAbs: 0,
+        sumSq: 0,
+        maxAbs: 0,
+      };
+      stats.set(id, item);
+    }
+    const flags = beams.flags[b];
+    const suspect = (flags & FLAGS.SUSPECT_DEPTH) !== 0;
+    const untested = (flags & FLAGS.UNTESTED) !== 0;
+    item.total++;
+    if (suspect) item.suspect++;
+    if (untested) item.untested++;
+    if (!untested && Number.isFinite(beams.deviation[b])) {
+      item.tested++;
+      const abs = Math.abs(beams.deviation[b]);
+      item.sumAbs += abs;
+      item.sumSq += abs * abs;
+      if (abs > item.maxAbs) item.maxAbs = abs;
+    }
+  }
+  return Array.from(stats.values())
+    .sort((a, b) => a.beamId - b.beamId)
+    .map((item) => ({
+      beamId: item.beamId,
+      total: item.total,
+      tested: item.tested,
+      suspect: item.suspect,
+      untested: item.untested,
+      suspectPct: item.total > 0 ? roundTo((item.suspect / item.total) * 100, 3) : 0,
+      meanAbsDeviation: item.tested > 0 ? roundTo(item.sumAbs / item.tested, 3) : 0,
+      rmsDeviation: item.tested > 0 ? roundTo(Math.sqrt(item.sumSq / item.tested), 3) : 0,
+      maxAbsDeviation: roundTo(item.maxAbs, 3),
+    }));
+}
+
+/**
+ * Compare final grid-cell medians between every pair of survey lines.
+ * The active mode (raw/reviewed) decides which beams contribute to a cell.
+ */
+export function buildOverlapAnalysis(processed, mode = "raw") {
+  const useReviewed = mode === "reviewed";
+  const beams = processed.beams;
+  const pings = processed.pings;
+  const grid = processed.grid;
+  const cellArray = useReviewed ? beams.cellRev : beams.cellRaw;
+  const tolerance = processed.config.spike_m;
+  const perLine = new Map();
+  for (let b = 0; b < beams.count; b++) {
+    const cell = cellArray[b];
+    if (cell < 0) continue;
+    const lineId = String(pings.lineId[beams.pingIndex[b]]);
+    let cells = perLine.get(lineId);
+    if (!cells) {
+      cells = new Map();
+      perLine.set(lineId, cells);
+    }
+    let bucket = cells.get(cell);
+    if (!bucket) {
+      bucket = [];
+      cells.set(cell, bucket);
+    }
+    bucket.push(beams.depthM[b]);
+  }
+  for (const cells of perLine.values()) {
+    for (const [cell, bucket] of cells) {
+      bucket.sort((a, b) => a - b);
+      cells.set(cell, medianSorted(bucket));
+    }
+  }
+  const lineIds = Array.from(perLine.keys()).sort(compareIds);
+  const pairs = [];
+  const cellDiff = new Float32Array(grid.cellCount);
+  cellDiff.fill(NaN);
+  let maxAbsOverall = 0;
+  for (let i = 0; i < lineIds.length; i++) {
+    for (let j = i + 1; j < lineIds.length; j++) {
+      const lineA = lineIds[i];
+      const lineB = lineIds[j];
+      const cellsA = perLine.get(lineA);
+      const cellsB = perLine.get(lineB);
+      const shared = [];
+      for (const [cell, depthA] of cellsA) {
+        if (!cellsB.has(cell)) continue;
+        const depthB = cellsB.get(cell);
+        shared.push({ cell, depthA, depthB, diff: depthB - depthA });
+      }
+      if (shared.length === 0) continue;
+      shared.sort((a, b) => a.cell - b.cell);
+      let sum = 0;
+      let sumSq = 0;
+      let maxAbs = 0;
+      let within = 0;
+      const diffs = [];
+      for (const item of shared) {
+        sum += item.diff;
+        sumSq += item.diff * item.diff;
+        const abs = Math.abs(item.diff);
+        if (abs > maxAbs) maxAbs = abs;
+        if (abs <= tolerance) within++;
+        diffs.push(item.diff);
+        if (
+          !Number.isFinite(cellDiff[item.cell]) ||
+          abs > Math.abs(cellDiff[item.cell])
+        ) {
+          cellDiff[item.cell] = item.diff;
+        }
+      }
+      diffs.sort((a, b) => a - b);
+      if (maxAbs > maxAbsOverall) maxAbsOverall = maxAbs;
+      pairs.push({
+        lineA,
+        lineB,
+        sharedCells: shared.length,
+        tolerance,
+        meanDiff: roundTo(sum / shared.length, 6),
+        medianDiff: roundTo(medianSorted(diffs), 6),
+        rmsDiff: roundTo(Math.sqrt(sumSq / shared.length), 6),
+        maxAbsDiff: roundTo(maxAbs, 6),
+        withinToleranceFraction: roundTo(within / shared.length, 6),
+        cellIds: Int32Array.from(shared, (item) => item.cell),
+        depthA: Float64Array.from(shared, (item) => item.depthA),
+        depthB: Float64Array.from(shared, (item) => item.depthB),
+        diff: Float64Array.from(shared, (item) => item.diff),
+      });
+    }
+  }
+  return {
+    mode: useReviewed ? "reviewed" : "raw",
+    tolerance,
+    lineCount: lineIds.length,
+    maxAbsDiff: roundTo(maxAbsOverall, 6),
+    pairs,
+    cellDiff,
+  };
+}
+
+function overlapSummary(analysis) {
+  return {
+    mode: analysis.mode,
+    tolerance: analysis.tolerance,
+    line_count: analysis.lineCount,
+    max_abs_diff: analysis.maxAbsDiff,
+    pairs: analysis.pairs.map((pair) => ({
+      line_a: pair.lineA,
+      line_b: pair.lineB,
+      shared_cells: pair.sharedCells,
+      mean_diff: pair.meanDiff,
+      median_diff: pair.medianDiff,
+      rms_diff: pair.rmsDiff,
+      max_abs_diff: pair.maxAbsDiff,
+      within_tolerance_fraction: pair.withinToleranceFraction,
+    })),
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* Processing                                                          */
 /* ------------------------------------------------------------------ */
@@ -846,29 +1018,60 @@ function beamCellIndex(E, N, grid) {
 function computePingFlags(rows, spikeM) {
   const byId = new Map();
   for (let i = 0; i < rows.length; i++) byId.set(rows[i].beamId, i);
+  const useSlope = rows.length >= 7;
   const out = new Array(rows.length);
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const neighbors = [];
+    const nearNeighbors = [];
     for (const delta of [-2, -1, 1, 2]) {
       const j = byId.get(row.beamId + delta);
-      if (j !== undefined) neighbors.push(rows[j].depthM);
+      if (j !== undefined) nearNeighbors.push(rows[j]);
     }
-    if (neighbors.length < 2) {
+    if (nearNeighbors.length < 2) {
       out[i] = {
         flags: FLAGS.UNTESTED,
         median: NaN,
         deviation: NaN,
+        expected: NaN,
+        slope: NaN,
       };
       continue;
     }
-    const median = medianOf(neighbors);
-    const deviation = row.depthM - median;
+    const median = medianOf(nearNeighbors.map((neighbor) => neighbor.depthM));
+    let expected = median;
+    let slope = 0;
+    if (useSlope && Number.isFinite(row.acrossM)) {
+      for (const delta of [-4, -3, -2, -1, 1, 2, 3, 4]) {
+        const j = byId.get(row.beamId + delta);
+        if (j !== undefined && Number.isFinite(rows[j].acrossM)) neighbors.push(rows[j]);
+      }
+      if (neighbors.length >= 2) {
+        const slopes = [];
+        for (let a = 0; a < neighbors.length; a++) {
+          for (let b = a + 1; b < neighbors.length; b++) {
+            const dx = neighbors[b].acrossM - neighbors[a].acrossM;
+            if (Math.abs(dx) > 1e-9) {
+              slopes.push((neighbors[b].depthM - neighbors[a].depthM) / dx);
+            }
+          }
+        }
+        if (slopes.length > 0) {
+          slope = medianOf(slopes);
+          const intercepts = neighbors.map((neighbor) => neighbor.depthM - slope * neighbor.acrossM);
+          const intercept = medianOf(intercepts);
+          expected = intercept + slope * row.acrossM;
+        }
+      }
+    }
+    const deviation = row.depthM - expected;
     const suspect = Math.abs(deviation) > spikeM;
     out[i] = {
       flags: suspect ? FLAGS.SUSPECT_DEPTH : 0,
       median,
       deviation,
+      expected,
+      slope,
     };
   }
   return out;
@@ -1032,6 +1235,8 @@ export async function processSurvey(files, options = {}) {
     depthM: new Float32Array(N),
     localMedian: new Float32Array(N),
     deviation: new Float32Array(N),
+    expectedM: new Float32Array(N),
+    slopeM: new Float32Array(N),
     flags: new Uint8Array(N),
     E: new Float64Array(N),
     N: new Float64Array(N),
@@ -1091,6 +1296,8 @@ export async function processSurvey(files, options = {}) {
       beams.depthM[idx] = row.depthM;
       beams.localMedian[idx] = info.median;
       beams.deviation[idx] = info.deviation;
+      beams.expectedM[idx] = info.expected;
+      beams.slopeM[idx] = info.slope;
       beams.flags[idx] = flags;
       beams.E[idx] = E;
       beams.N[idx] = Nn;
@@ -1318,6 +1525,8 @@ export async function processSurvey(files, options = {}) {
       details: {
         depth_m: roundTo(beams.depthM[b], 3),
         local_median_m: roundTo(beams.localMedian[b], 3),
+        slope_predicted_m: roundTo(beams.expectedM[b], 3),
+        local_slope_m_per_m: roundTo(beams.slopeM[b], 6),
         signed_deviation_m: roundTo(beams.deviation[b], 3),
         across_m: beams.acrossM[b],
         along_m: beams.alongM[b],
@@ -1336,6 +1545,11 @@ export async function processSurvey(files, options = {}) {
     event.id = `${event.type.toLowerCase()}-${index}`;
   });
   result.events = events;
+  result.overlaps = {
+    raw: buildOverlapAnalysis(result, "raw"),
+    reviewed: buildOverlapAnalysis(result, "reviewed"),
+  };
+  result.beamStats = computeBeamQualityStats(result);
 
   /* input hashes and deterministic summary */
   const inputEntries = [
@@ -1406,6 +1620,24 @@ export async function processSurvey(files, options = {}) {
       navigation_gaps: navGapCount,
       suspect_depth: suspectEventCount,
       total: events.length,
+    },
+    overlap: {
+      tolerance_m: config.spike_m,
+      raw: overlapSummary(result.overlaps.raw),
+      reviewed: overlapSummary(result.overlaps.reviewed),
+    },
+    density: {
+      cell_area_m2: roundTo(config.cell_m * config.cell_m, 6),
+      max_beams_per_cell: grid.countMax,
+      max_beams_per_100m2: roundTo(
+        grid.countMax / Math.max(1e-12, config.cell_m * config.cell_m) * 100,
+        6
+      ),
+    },
+    beam_quality: {
+      distinct_beams: result.beamStats.length,
+      beams_with_suspects: result.beamStats.filter((item) => item.suspect > 0).length,
+      beams_with_untested: result.beamStats.filter((item) => item.untested > 0).length,
     },
     grid: {
       cols: grid.cols,
@@ -1538,6 +1770,8 @@ export async function processGeoreferencedSurvey(files, options = {}) {
     depthM: new Float32Array(N),
     localMedian: new Float32Array(N),
     deviation: new Float32Array(N),
+    expectedM: new Float32Array(N),
+    slopeM: new Float32Array(N),
     flags: new Uint8Array(N),
     E: new Float64Array(N),
     N: new Float64Array(N),
@@ -1574,6 +1808,8 @@ export async function processGeoreferencedSurvey(files, options = {}) {
       beams.depthM[idx] = row.depthM;
       beams.localMedian[idx] = info.median;
       beams.deviation[idx] = info.deviation;
+      beams.expectedM[idx] = info.expected;
+      beams.slopeM[idx] = info.slope;
       beams.flags[idx] = info.flags;
       beams.E[idx] = local.e;
       beams.N[idx] = local.n;
@@ -1742,6 +1978,8 @@ export async function processGeoreferencedSurvey(files, options = {}) {
       details: {
         depth_m: roundTo(beams.depthM[b], 3),
         local_median_m: roundTo(beams.localMedian[b], 3),
+        slope_predicted_m: roundTo(beams.expectedM[b], 3),
+        local_slope_m_per_m: roundTo(beams.slopeM[b], 6),
         signed_deviation_m: roundTo(beams.deviation[b], 3),
         across_m: roundTo(beams.acrossM[b], 3),
         along_m: roundTo(beams.alongM[b], 3),
@@ -1758,6 +1996,11 @@ export async function processGeoreferencedSurvey(files, options = {}) {
     event.id = `${event.type.toLowerCase()}-${index}`;
   });
   result.events = events;
+  result.overlaps = {
+    raw: buildOverlapAnalysis(result, "raw"),
+    reviewed: buildOverlapAnalysis(result, "reviewed"),
+  };
+  result.beamStats = computeBeamQualityStats(result);
 
   const inputEntries = [
     ["beams", beamsName, beamsText],
@@ -1826,6 +2069,24 @@ export async function processGeoreferencedSurvey(files, options = {}) {
       navigation_gaps: 0,
       suspect_depth: suspectEventCount,
       total: events.length,
+    },
+    overlap: {
+      tolerance_m: config.spike_m,
+      raw: overlapSummary(result.overlaps.raw),
+      reviewed: overlapSummary(result.overlaps.reviewed),
+    },
+    density: {
+      cell_area_m2: roundTo(config.cell_m * config.cell_m, 6),
+      max_beams_per_cell: grid.countMax,
+      max_beams_per_100m2: roundTo(
+        grid.countMax / Math.max(1e-12, config.cell_m * config.cell_m) * 100,
+        6
+      ),
+    },
+    beam_quality: {
+      distinct_beams: result.beamStats.length,
+      beams_with_suspects: result.beamStats.filter((item) => item.suspect > 0).length,
+      beams_with_untested: result.beamStats.filter((item) => item.untested > 0).length,
     },
     grid: {
       cols: grid.cols,
@@ -2065,8 +2326,270 @@ export function buildGapsGeoJsonText(processed, mode = "raw") {
   return `${JSON.stringify(buildGapsGeoJson(processed, mode), null, 2)}\n`;
 }
 
+/**
+ * Write an uncompressed one-band Float32 GeoTIFF of the final grid in the
+ * active mode. The raster is north-up WGS84 (EPSG:4326); cell values are depth
+ * in metres (positive downward), with NaN for cells without usable beams.
+ * The local AEQD grid is sampled onto a regular lon/lat raster.
+ */
+export function buildDepthGeoTiff(processed, mode = "raw") {
+  const useReviewed = mode === "reviewed";
+  const counts = useReviewed ? processed.grid.finalCountsRev : processed.grid.finalCountsRaw;
+  const medians = useReviewed ? processed.grid.finalMedianRev : processed.grid.finalMedianRaw;
+  const grid = processed.grid;
+  const config = processed.config;
+  const cols = grid.cols;
+  const rows = grid.rows;
+  if (cols === 0 || rows === 0) {
+    throw new Error("Cannot export GeoTIFF: the grid is empty.");
+  }
+  const corners = [
+    [grid.originE, grid.originN],
+    [grid.originE + cols * grid.cellM, grid.originN],
+    [grid.originE + cols * grid.cellM, grid.originN + rows * grid.cellM],
+    [grid.originE, grid.originN + rows * grid.cellM],
+  ].map(([e, n]) => localToLonLat(e, n, config));
+  const lonLeft = Math.min(...corners.map((c) => c.lon));
+  const lonRight = Math.max(...corners.map((c) => c.lon));
+  const latBottom = Math.min(...corners.map((c) => c.lat));
+  const latTop = Math.max(...corners.map((c) => c.lat));
+  const pixelScaleX = (lonRight - lonLeft) / cols;
+  const pixelScaleY = (latTop - latBottom) / rows;
+
+  const imageData = new Uint8Array(cols * rows * 4);
+  const imageView = new DataView(imageData.buffer);
+  for (let outRow = 0; outRow < rows; outRow++) {
+    const lat = latTop - (outRow + 0.5) * pixelScaleY;
+    for (let outCol = 0; outCol < cols; outCol++) {
+      const lon = lonLeft + (outCol + 0.5) * pixelScaleX;
+      const local = lonLatToLocal(lon, lat, config);
+      const col = Math.floor((local.e - grid.originE) / grid.cellM);
+      const row = Math.floor((local.n - grid.originN) / grid.cellM);
+      let value = NaN;
+      if (col >= 0 && row >= 0 && col < cols && row < rows) {
+        const id = row * cols + col;
+        if (grid.inside[id] && counts[id] > 0) value = medians[id];
+      }
+      imageView.setFloat32((outRow * cols + outCol) * 4, value, true);
+    }
+  }
+
+  const entryCount = 16;
+  const ifdOffset = 8;
+  const ifdSize = 2 + entryCount * 12 + 4;
+
+  const pixelScaleBytes = new Uint8Array(24);
+  const pixelScaleView = new DataView(pixelScaleBytes.buffer);
+  pixelScaleView.setFloat64(0, pixelScaleX, true);
+  pixelScaleView.setFloat64(8, pixelScaleY, true);
+  pixelScaleView.setFloat64(16, 0, true);
+
+  const tiepointBytes = new Uint8Array(48);
+  const tiepointView = new DataView(tiepointBytes.buffer);
+  tiepointView.setFloat64(0, 0, true);
+  tiepointView.setFloat64(8, 0, true);
+  tiepointView.setFloat64(16, 0, true);
+  tiepointView.setFloat64(24, lonLeft, true);
+  tiepointView.setFloat64(32, latTop, true);
+  tiepointView.setFloat64(40, 0, true);
+
+  const geoKeyValues = [
+    1, 1, 0, 4,
+    1024, 0, 1, 2,
+    1025, 0, 1, 1,
+    2048, 0, 1, 4326,
+    2054, 0, 1, 9102,
+  ];
+  const geoKeyBytes = new Uint8Array(geoKeyValues.length * 2);
+  const geoKeyView = new DataView(geoKeyBytes.buffer);
+  geoKeyValues.forEach((value, i) => geoKeyView.setUint16(i * 2, value, true));
+
+  const extra = [];
+  let extraCursor = ifdOffset + ifdSize;
+  const addExtra = (bytes) => {
+    if (extraCursor % 2 === 1) extraCursor++;
+    const offset = extraCursor;
+    extra.push({ offset, bytes });
+    extraCursor += bytes.length;
+    return offset;
+  };
+  const pixelScaleOffset = addExtra(pixelScaleBytes);
+  const tiepointOffset = addExtra(tiepointBytes);
+  const geoKeyOffset = addExtra(geoKeyBytes);
+  if (extraCursor % 4 !== 0) extraCursor += 4 - (extraCursor % 4);
+  const imageOffset = extraCursor;
+  const totalSize = imageOffset + imageData.length;
+
+  const out = new Uint8Array(totalSize);
+  const view = new DataView(out.buffer);
+  out[0] = 0x49;
+  out[1] = 0x49;
+  view.setUint16(2, 42, true);
+  view.setUint32(4, ifdOffset, true);
+  view.setUint16(ifdOffset, entryCount, true);
+  let entryOffset = ifdOffset + 2;
+  const writeEntry = (tag, type, count, value) => {
+    view.setUint16(entryOffset, tag, true);
+    view.setUint16(entryOffset + 2, type, true);
+    view.setUint32(entryOffset + 4, count, true);
+    if (typeof value === "object" && value && value.inlineBytes) {
+      out.set(value.inlineBytes, entryOffset + 8);
+    } else {
+      view.setUint32(entryOffset + 8, value >>> 0, true);
+    }
+    entryOffset += 12;
+  };
+  const SHORT = 3;
+  const LONG = 4;
+  const DOUBLE = 12;
+  writeEntry(256, LONG, 1, cols);
+  writeEntry(257, LONG, 1, rows);
+  writeEntry(258, SHORT, 1, 32);
+  writeEntry(259, SHORT, 1, 1);
+  writeEntry(262, SHORT, 1, 1);
+  writeEntry(273, LONG, 1, imageOffset);
+  writeEntry(274, SHORT, 1, 1);
+  writeEntry(277, SHORT, 1, 1);
+  writeEntry(278, LONG, 1, rows);
+  writeEntry(279, LONG, 1, imageData.length);
+  writeEntry(284, SHORT, 1, 1);
+  writeEntry(339, SHORT, 1, 3);
+  writeEntry(33550, DOUBLE, 3, pixelScaleOffset);
+  writeEntry(33922, DOUBLE, 6, tiepointOffset);
+  writeEntry(34735, SHORT, geoKeyValues.length, geoKeyOffset);
+  writeEntry(42113, 2, 4, { inlineBytes: new Uint8Array([0x6e, 0x61, 0x6e, 0x00]) });
+  view.setUint32(entryOffset, 0, true);
+  for (const block of extra) out.set(block.bytes, block.offset);
+  out.set(imageData, imageOffset);
+  return out;
+}
+
 export function buildSummaryText(processed) {
   return `${JSON.stringify(processed.summary, null, 2)}\n`;
+}
+
+function mdCell(value) {
+  return String(value ?? "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+}
+
+/** Build a deterministic Markdown Survey QA Report for the active mode. */
+export function buildSurveyQaReport(processed, mode = "raw") {
+  const useReviewed = mode === "reviewed";
+  const summary = processed.summary;
+  const counts = processed.counts;
+  const grid = processed.grid;
+  const config = processed.config;
+  const beamStats = processed.beamStats || computeBeamQualityStats(processed);
+  const overlap =
+    (processed.overlaps && processed.overlaps[useReviewed ? "reviewed" : "raw"]) ||
+    buildOverlapAnalysis(processed, useReviewed ? "reviewed" : "raw");
+  const lines = [];
+  lines.push("# Survey QA Report");
+  lines.push("");
+  lines.push(`- Product version: ${APP_VERSION}`);
+  lines.push(`- Dataset: ${summary.dataset ?? "local"}`);
+  lines.push(`- Kind: ${summary.kind}`);
+  lines.push(`- Synthetic: ${summary.synthetic ? "yes" : "no"}`);
+  lines.push(`- Active grid mode: ${useReviewed ? "Reviewed" : "Raw"}`);
+  if (processed.provenance) {
+    const provenance = processed.provenance;
+    lines.push(`- Cruise / survey: ${provenance.cruise_id ?? ""} — ${provenance.title ?? ""}`);
+    lines.push(`- Platform: ${provenance.platform ?? ""}`);
+    lines.push(`- Author: ${provenance.author ?? ""}`);
+    lines.push(`- Citation: ${provenance.citation ?? ""}`);
+    lines.push(`- Source: ${provenance.source_url ?? ""}`);
+    lines.push(`- Use note: ${provenance.license_note ?? ""}`);
+  }
+  lines.push("");
+  lines.push("## Inputs");
+  lines.push("");
+  lines.push("| File | SHA-256 | Bytes |");
+  lines.push("|---|---|---:|");
+  for (const input of summary.inputs) {
+    lines.push(`| ${mdCell(input.name)} | ${input.sha256} | ${input.bytes} |`);
+  }
+  lines.push("");
+  lines.push("## Parameters");
+  lines.push("");
+  lines.push("| Parameter | Value |");
+  lines.push("|---|---:|");
+  for (const [key, value] of Object.entries(summary.parameters)) {
+    lines.push(`| ${key} | ${value} |`);
+  }
+  lines.push("");
+  lines.push("## Run counts");
+  lines.push("");
+  lines.push("| Metric | Value |");
+  lines.push("|---|---:|");
+  lines.push(`| Nav rows read | ${summary.rows.nav_rows} |`);
+  lines.push(`| Beam rows read | ${summary.rows.beam_rows} |`);
+  lines.push(`| Pings | ${counts.pings} |`);
+  lines.push(`| Beams accepted | ${counts.beams} |`);
+  lines.push(`| Exact duplicates ignored | ${summary.duplicates.total_exact} |`);
+  lines.push(`| Validation errors | ${summary.errors.count} |`);
+  lines.push(`| Pings without position (NO_NAV) | ${counts.noNavPings} |`);
+  lines.push(`| NO_NAV beams | ${counts.noNavBeams} |`);
+  lines.push(`| SUSPECT_DEPTH beams (slope-aware) | ${counts.suspectBeams} |`);
+  lines.push(`| UNTESTED beams | ${counts.untestedBeams} |`);
+  lines.push("");
+  lines.push("## Coverage and density");
+  lines.push("");
+  lines.push("| Metric | Value |");
+  lines.push("|---|---:|");
+  lines.push(`| Grid | ${grid.cols} × ${grid.rows} cells @ ${grid.cellM} m |`);
+  lines.push(`| Cells inside area | ${grid.totalCells} |`);
+  lines.push(`| Raw filled cells | ${summary.coverage.raw.filled_cells} (${(summary.coverage.raw.fraction * 100).toFixed(2)}%) |`);
+  lines.push(`| Raw empty cells | ${summary.coverage.raw.empty_cells} |`);
+  lines.push(`| Reviewed filled cells | ${summary.coverage.reviewed.filled_cells} (${(summary.coverage.reviewed.fraction * 100).toFixed(2)}%) |`);
+  lines.push(`| Reviewed empty cells | ${summary.coverage.reviewed.empty_cells} |`);
+  lines.push(`| Cell area | ${(config.cell_m * config.cell_m).toFixed(2)} m² |`);
+  lines.push(`| Max beams per cell | ${grid.countMax} |`);
+  lines.push(`| Max density | ${(grid.countMax / Math.max(1e-12, config.cell_m * config.cell_m) * 100).toFixed(2)} beams / 100 m² |`);
+  lines.push(`| Filled-cell median depth range | ${grid.depthMin.toFixed(3)}–${grid.depthMax.toFixed(3)} m (Raw) |`);
+  lines.push("");
+  lines.push("## Beam quality statistics");
+  lines.push("");
+  lines.push("Deviation is the depth minus the slope-aware predicted depth; it is omitted for UNTESTED beams.");
+  lines.push("");
+  lines.push("| Beam | Total | Tested | SUSPECT_DEPTH | UNTESTED | Suspect % | Mean abs Δ (m) | RMS Δ (m) | Max abs Δ (m) |");
+  lines.push("|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+  for (const item of beamStats) {
+    lines.push(
+      `| ${item.beamId} | ${item.total} | ${item.tested} | ${item.suspect} | ${item.untested} | ${item.suspectPct.toFixed(2)} | ${item.meanAbsDeviation.toFixed(3)} | ${item.rmsDeviation.toFixed(3)} | ${item.maxAbsDeviation.toFixed(3)} |`
+    );
+  }
+  lines.push("");
+  lines.push("## Overlapping survey lines");
+  lines.push("");
+  lines.push(`Comparison mode: ${useReviewed ? "Reviewed" : "Raw"}; tolerance: ±${overlap.tolerance} m. Difference is line B minus line A on shared grid cells.`);
+  lines.push("");
+  if (overlap.pairs.length === 0) {
+    lines.push("No overlapping survey line pairs were found in this dataset.");
+  } else {
+    lines.push("| Line A | Line B | Shared cells | Mean Δ (m) | Median Δ (m) | RMS Δ (m) | Max abs Δ (m) | Within tolerance |");
+    lines.push("|---|---|---:|---:|---:|---:|---:|---:|");
+    for (const pair of overlap.pairs) {
+      lines.push(
+        `| ${mdCell(pair.lineA)} | ${mdCell(pair.lineB)} | ${pair.sharedCells} | ${pair.meanDiff.toFixed(3)} | ${pair.medianDiff.toFixed(3)} | ${pair.rmsDiff.toFixed(3)} | ${pair.maxAbsDiff.toFixed(3)} | ${(pair.withinToleranceFraction * 100).toFixed(2)}% |`
+      );
+    }
+  }
+  lines.push("");
+  lines.push("## Events");
+  lines.push("");
+  if (processed.events.length === 0) {
+    lines.push("No navigation gap or suspect-depth events.");
+  } else {
+    lines.push("| Type | Start UTC | End UTC | Line | Ping | Beam | Value | Threshold | Source |");
+    lines.push("|---|---|---|---|---|---|---:|---:|---|");
+    for (const event of processed.events) {
+      lines.push(
+        `| ${event.type} | ${formatUtc(event.startMs)} | ${formatUtc(event.endMs)} | ${mdCell(event.lineId ?? "")} | ${mdCell(event.pingId ?? "")} | ${mdCell(event.beamId ?? "")} | ${event.value} | ${event.threshold} | ${mdCell(event.file)}:${event.line ?? ""}${event.affectedPings !== null && event.affectedPings !== undefined ? ` (${event.affectedPings} pings)` : ""} |`
+      );
+    }
+  }
+  lines.push("");
+  return `${lines.join("\n")}\n`;
 }
 
 export function collectTransferables(root) {

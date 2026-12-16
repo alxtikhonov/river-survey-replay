@@ -145,7 +145,7 @@
             "ping_id": "151",
             "beam_id": 50,
             "affected_pings": null,
-            "value": 6.023,
+            "value": 6.017,
             "file": "beams.csv",
             "line": 65702
           }
@@ -189,7 +189,7 @@
             "ping_id": "151",
             "beam_id": 50,
             "affected_pings": null,
-            "value": 6.023,
+            "value": 6.017,
             "file": "beams.csv",
             "line": 60450
           }
