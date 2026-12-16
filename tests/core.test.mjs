@@ -6,6 +6,8 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import {
   processSurvey,
+  processGeoreferencedSurvey,
+  parseGeoreferencedBeamsCsv,
   parseNavCsv,
   parseBeamsCsv,
   parseConfigJson,
@@ -529,7 +531,8 @@ test("Events CSV has documented columns, source lines, and both faulty events", 
 
 test("Summary includes version, file SHA-256, parameters, counts, coverage and no current timestamp", async () => {
   const summary = faulty.summary;
-  assert.equal(summary.version, "0.1.0");
+  assert.equal(summary.version, "1.0.0");
+  assert.equal(summary.kind, "survey");
   assert.equal(summary.parameters.max_gap_ms, 2000);
   assert.equal(summary.parameters.cell_m, 2);
   assert.equal(summary.parameters.spike_m, 1.5);
@@ -635,4 +638,173 @@ test("Median helper handles odd and even samples", () => {
   assert.equal(medianOf([3, 1, 2]), 2);
   assert.equal(medianOf([1, 2, 3, 4]), 2.5);
   assert.ok(Number.isNaN(medianOf([])));
+});
+
+/* ------------------------------------------------------------------ */
+/* v1.0: separate georeferenced import and real NOAA fragment          */
+/* ------------------------------------------------------------------ */
+
+test("Georeferenced beam CSV validates required/optional columns and duplicates", () => {
+  const required = "t,line_id,ping_id,beam_id,lon,lat,depth_m";
+  const text = [
+    required,
+    `${utc(0)},L1,1,0,-147.5,59.0,1000.0`,
+    `${utc(0)},L1,1,0,-147.5,59.0,1000.0`,
+    `${utc(0)},L1,1,1,-147.4,59.0,1001.0`,
+    `${utc(1000)},L1,1,1,-147.4,59.0,1001.0`,
+    `${utc(0)},L1,1,2,181.0,59.0,1000.0`,
+    `${utc(0)},L1,1,3,-147.4,59.0,-2.0`,
+    `${utc(1000)},L1,1,4,-147.4,59.0,1000.0`,
+  ].join("\n") + "\n";
+  const parsed = parseGeoreferencedBeamsCsv(text, "georef.csv");
+  assert.equal(parsed.exactDuplicates, 1);
+  assert.equal(parsed.rows.length, 2);
+  assert.equal(parsed.errors.length, 4);
+  assert.ok(parsed.errors.some((e) => e.kind === "DUPLICATE_BEAM_KEY" && e.line === 5));
+  assert.ok(parsed.errors.some((e) => e.kind === "PING_TIME_MISMATCH" && e.line === 8));
+  assert.ok(parsed.errors.some((e) => e.kind === "INVALID_GEOREF_BEAM" && e.line === 6));
+  assert.ok(parsed.errors.some((e) => e.kind === "INVALID_GEOREF_BEAM" && e.line === 7));
+
+  const optional = [
+    `${required},across_m,heading_deg`,
+    `${utc(0)},L1,1,0,-147.5,59.0,1000.0,-10.5,174.3`,
+  ].join("\n") + "\n";
+  const parsedOptional = parseGeoreferencedBeamsCsv(optional, "mblist.csv");
+  assert.equal(parsedOptional.rows.length, 1);
+  assert.equal(parsedOptional.hasAcross, true);
+  assert.equal(parsedOptional.hasHeading, true);
+  assert.equal(parsedOptional.rows[0].acrossM, -10.5);
+  assert.equal(parsedOptional.rows[0].headingDeg, 174.3);
+});
+
+test("Real NOAA B00155 fragment imports as georeferenced beams without re-georeferencing", async () => {
+  const dir = path.join(ROOT, "real-data", "noaa-b00155");
+  const read = (name) => fs.readFileSync(path.join(dir, name), "utf8");
+  const files = {
+    beams: { name: "88219-0730_beams.csv", text: read("88219-0730_beams.csv") },
+    area: { name: "area.geojson", text: read("area.geojson") },
+    config: { name: "config.json", text: read("config.json") },
+  };
+  const provenance = JSON.parse(read("provenance.json"));
+  const result = await processGeoreferencedSurvey(files, {
+    synthetic: false,
+    dataset: "real",
+    provenance,
+  });
+  const c = result.counts;
+  assert.equal(result.kind, "georef");
+  assert.equal(c.pings, 480);
+  assert.equal(c.beams, 6832);
+  assert.equal(c.noNavPings, 0);
+  assert.equal(c.noNavBeams, 0);
+  assert.equal(c.suspectBeams, 2);
+  assert.equal(c.untestedBeams, 13);
+  assert.equal(c.totalCells, 6480);
+  assert.equal(c.rawFilledCells, 2567);
+  assert.equal(c.reviewedFilledCells, 2567);
+  assert.equal(result.events.length, 2);
+  assert.ok(result.events.every((e) => e.type === "SUSPECT_DEPTH"));
+  assert.deepEqual(
+    result.events.map((e) => [e.pingId, e.beamId, e.line]),
+    [
+      ["166", 3, 2382],
+      ["477", 2, 6778],
+    ]
+  );
+  assert.equal(result.nav.count, 0);
+  for (let p = 0; p < result.pings.count; p++) {
+    assert.equal(result.pings.navStatus[p], NAV_STATUS.GEOREF);
+  }
+  for (let b = 0; b < result.beams.count; b++) {
+    assert.equal(result.beams.flags[b] & FLAGS.NO_NAV, 0);
+    assert.ok(Number.isFinite(result.beams.E[b]));
+    assert.ok(Number.isFinite(result.beams.N[b]));
+  }
+  assert.equal(result.summary.kind, "georeferenced_beams");
+  assert.equal(result.summary.synthetic, false);
+  assert.equal(result.summary.provenance.cruise_id, "B00155");
+  assert.equal(result.summary.inputs.length, 3);
+  assert.equal(result.summary.version, "1.0.0");
+  const gap = buildGapsGeoJson(result, "raw");
+  assert.equal(gap.features.length, 3913);
+  assert.equal(gap.features[0].properties.cell_m, 50);
+  assert.equal(result.grid.originE, -900);
+  assert.equal(result.grid.originN, -4500);
+});
+
+test("All real fragment points match independent MB-System mblist output (>= 10 required)", async () => {
+  const dir = path.join(ROOT, "real-data", "noaa-b00155");
+  const read = (name) => fs.readFileSync(path.join(dir, name), "utf8");
+  const verification = JSON.parse(read("verification.json"));
+  assert.equal(verification.all_normalized_rows_match_mblist, true);
+  assert.equal(verification.all_noaa_xyz_rows_match_mblist, true);
+  assert.ok(verification.matched_sample_count >= 10);
+  assert.ok(verification.sample_matches.length >= 10);
+
+  const config = JSON.parse(read("config.json"));
+  const files = {
+    beams: { name: "88219-0730_beams.csv", text: read("88219-0730_beams.csv") },
+    area: { name: "area.geojson", text: read("area.geojson") },
+    config: { name: "config.json", text: read("config.json") },
+  };
+  const result = await processGeoreferencedSurvey(files, { synthetic: false, dataset: "real" });
+  const byKey = new Map();
+  for (let b = 0; b < result.beams.count; b++) {
+    const p = result.beams.pingIndex[b];
+    byKey.set(`${result.pings.pingId[p]}:${result.beams.beamId[b]}`, result.beams);
+    byKey.set(`index:${result.pings.pingId[p]}:${result.beams.beamId[b]}`, b);
+  }
+  let matched = 0;
+  for (const line of read("88219-0730.mblist.tsv").trim().split("\n")) {
+    const [unixRaw, pingRaw, beamRaw, lonRaw, latRaw, depthRaw] = line.split("\t").map((v) => v.trim());
+    const b = byKey.get(`index:${pingRaw}:${beamRaw}`);
+    assert.notEqual(b, undefined, `missing mblist point ping ${pingRaw} beam ${beamRaw}`);
+    const beams = byKey.get(`${pingRaw}:${beamRaw}`);
+    const local = lonLatToLocal(Number(lonRaw), Number(latRaw), config);
+    assert.ok(Math.abs(beams.E[b] - local.e) < 1e-6);
+    assert.ok(Math.abs(beams.N[b] - local.n) < 1e-6);
+    assert.ok(Math.abs(beams.depthM[b] - Number(depthRaw)) < 1e-3);
+    const p = beams.pingIndex[b];
+    assert.ok(Math.abs(result.pings.timeMs[p] - Number(unixRaw) * 1000) < 0.5);
+    matched++;
+  }
+  assert.equal(matched, 6832);
+  assert.ok(matched >= 10);
+});
+
+test("Stream comparison: ideal equals file replay; degraded documents loss and late drops", () => {
+  const comparison = JSON.parse(
+    fs.readFileSync(path.join(ROOT, "examples", "stream", "comparison.json"), "utf8")
+  );
+  const ideal = comparison.scenarios.find((s) => s.name === "ideal");
+  assert.ok(ideal);
+  assert.equal(ideal.byte_identical_inputs.nav, true);
+  assert.equal(ideal.byte_identical_inputs.beams, true);
+  assert.equal(ideal.summary_events_gaps_equal, true);
+  assert.deepEqual(Object.values(ideal.differences).filter((v) => v !== 0), []);
+  assert.equal(ideal.stream_replay.pings, ideal.file_replay.pings);
+  assert.equal(ideal.stream_replay.beams, ideal.file_replay.beams);
+  assert.equal(ideal.stream_replay.raw_filled_cells, ideal.file_replay.raw_filled_cells);
+  assert.equal(ideal.transport.nav.transport_lost, 0);
+  assert.equal(ideal.transport.bathymetry.transport_lost, 0);
+  assert.equal(ideal.transport.nav.late_dropped, 0);
+  assert.equal(ideal.transport.bathymetry.late_dropped, 0);
+
+  const degraded = comparison.scenarios.find((s) => s.name === "degraded");
+  assert.ok(degraded);
+  assert.equal(degraded.source_dataset, "faulty");
+  assert.ok(degraded.transport.bathymetry.transport_lost > 0);
+  assert.ok(degraded.transport.bathymetry.late_dropped > 0);
+  assert.equal(
+    degraded.stream_replay.pings,
+    degraded.transport.bathymetry.committed
+  );
+  assert.ok(degraded.stream_replay.pings < degraded.file_replay.pings);
+  assert.ok(degraded.stream_replay.beams < degraded.file_replay.beams);
+  assert.equal(
+    degraded.differences.raw_filled_cells,
+    degraded.stream_replay.raw_filled_cells - degraded.file_replay.raw_filled_cells
+  );
+  assert.ok(comparison.late_policy.includes("late"));
+  assert.ok(degraded.emulator_output.join("\n").includes("degraded"));
 });

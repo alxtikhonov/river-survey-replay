@@ -353,6 +353,26 @@ async function main() {
       throw new Error(`Unexpected local summary: ${JSON.stringify(localSummary).slice(0, 300)}`);
     }
     console.log("Local file load OK:", JSON.stringify({ dataset: localState.dataset, beams: localSummary.counts.beam_count, synthetic: localSummary.synthetic }));
+
+    /* Local georeferenced-beam import (MB-System mblist-style CSV). */
+    await client.evaluate(`document.getElementById("open-local").click(); true`, false);
+    await client.evaluate(`document.querySelector('#import-mode button[data-import="georef"]').click(); true`, false);
+    await setInput("#geo-beams", path.join(ROOT, "real-data", "noaa-b00155", "88219-0730_beams.csv"));
+    await setInput("#geo-area", path.join(ROOT, "real-data", "noaa-b00155", "area.geojson"));
+    await setInput("#geo-config", path.join(ROOT, "real-data", "noaa-b00155", "config.json"));
+    await client.evaluate(`document.getElementById("local-form").requestSubmit(); true`, false);
+    let geoSummary = null;
+    const geoDeadline = Date.now() + 20000;
+    while (Date.now() < geoDeadline) {
+      geoSummary = await client.evaluate(`window.__riverReplay.getSummary()`, false);
+      if (geoSummary && geoSummary.kind === "georeferenced_beams") break;
+      await sleep(150);
+    }
+    if (!geoSummary || geoSummary.kind !== "georeferenced_beams" || geoSummary.counts.beam_count !== 6832) {
+      throw new Error("Local georeferenced import did not finish.");
+    }
+    console.log("Local georeferenced import OK:", JSON.stringify({ kind: geoSummary.kind, pings: geoSummary.counts.ping_count, beams: geoSummary.counts.beam_count }));
+
     /* Return to the cached demo from memory while still offline. */
     await client.evaluate(`document.querySelector('#dataset-switch button[data-dataset="faulty"]').click(); true`, false);
     const demoDeadline = Date.now() + 20000;
@@ -367,9 +387,45 @@ async function main() {
     }
     console.log("Cached demo switch while offline OK.");
 
+    /* Real public NOAA B00155 fragment (separate georeferenced import path). */
+    await client.evaluate(`document.querySelector('#dataset-switch button[data-dataset="real"]').click(); true`, false);
+    const realDeadline = Date.now() + 20000;
+    let realSummary = null;
+    while (Date.now() < realDeadline) {
+      realSummary = await client.evaluate(`window.__riverReplay.getSummary()`, false);
+      if (realSummary && realSummary.kind === "georeferenced_beams" && realSummary.dataset === "real") break;
+      await sleep(150);
+    }
+    if (!realSummary || realSummary.kind !== "georeferenced_beams" || realSummary.counts.beam_count !== 6832) {
+      throw new Error("Real NOAA fragment did not load.");
+    }
+    console.log("Real NOAA fragment OK:", JSON.stringify({ dataset: realSummary.dataset, synthetic: realSummary.synthetic, pings: realSummary.counts.ping_count, beams: realSummary.counts.beam_count, coverage_raw_filled: realSummary.coverage.raw.filled_cells }));
+    await client.evaluate(`document.getElementById("toast").classList.remove("visible"); true`, false);
     if (options.screenshots) {
       const docs = path.join(ROOT, "docs");
       fs.mkdirSync(docs, { recursive: true });
+      await client.evaluate(
+        `(async () => { window.__riverReplay.selectEvent(0); await new Promise(r => setTimeout(r, 150)); return true; })()`,
+        true
+      );
+      const realShot = await client.send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(docs, "screenshot-real.png"), Buffer.from(realShot.data, "base64"));
+    }
+    /* Return to the faulty synthetic demo for the standard screenshots. */
+    await client.evaluate(`document.querySelector('#dataset-switch button[data-dataset="faulty"]').click(); true`, false);
+    const backDeadline = Date.now() + 20000;
+    let backState = null;
+    while (Date.now() < backDeadline) {
+      backState = await client.evaluate(`window.__riverReplay.getState()`, false);
+      if (backState && backState.dataset === "faulty") break;
+      await sleep(150);
+    }
+    if (!backState || backState.dataset !== "faulty") throw new Error("Could not return to faulty demo.");
+
+    if (options.screenshots) {
+      const docs = path.join(ROOT, "docs");
+      fs.mkdirSync(docs, { recursive: true });
+      await client.evaluate(`document.getElementById("toast").classList.remove("visible"); true`, false);
       /* Gap event: map shows the two extreme fixes and the NO_NAV annotation. */
       await client.evaluate(
         `(async () => { const api = window.__riverReplay; api.selectEvent(0); await new Promise(r => setTimeout(r, 150)); return true; })()`,
