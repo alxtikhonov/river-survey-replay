@@ -18,6 +18,10 @@ jobs:
         with:
           node-version: "24"
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
       - name: Regenerate deterministic demo and check it is unchanged
         run: |
           python tools/generate_demo.py
@@ -25,6 +29,19 @@ jobs:
 
       - name: Independent Python reference check
         run: python tools/reference_check.py
+
+      - name: Verify real NOAA fragment against mblist and NOAA XYZ
+        run: |
+          python tools/convert_mblist.py real-data/noaa-b00155/88219-0730.mblist.tsv real-data/noaa-b00155/88219-0730_beams.csv --line-id B00155-88219-0730
+          python tools/verify_real_fragment.py
+          git diff --exit-code -- real-data
+
+      - name: Go stream emulator tests
+        working-directory: stream-emulator
+        run: go test ./...
+
+      - name: Run stream emulator demo and refresh comparisons
+        run: node tools/stream_demo.mjs
 
       - name: Rebuild example exports and check they are unchanged
         run: |

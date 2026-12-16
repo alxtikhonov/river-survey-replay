@@ -1,6 +1,6 @@
 {
   "name": "river-survey-replay",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Local, offline replay and QA of a multibeam river survey.",
@@ -8,8 +8,11 @@
     "serve": "python -m http.server 8000 --bind 127.0.0.1",
     "generate": "python tools/generate_demo.py",
     "reference": "python tools/reference_check.py",
+    "verify:real": "python tools/verify_real_fragment.py",
     "export:demo": "node tools/export_demo.mjs",
     "test": "node --test tests/core.test.mjs",
+    "test:go": "go -C stream-emulator test ./...",
+    "stream:demo": "node tools/stream_demo.mjs",
     "benchmark": "node tools/browser_check.mjs --runs 5 --json docs/benchmark.json",
     "screenshots": "node tools/browser_check.mjs --screenshots --runs 5 --json docs/benchmark.json"
   }
