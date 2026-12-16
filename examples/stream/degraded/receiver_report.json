@@ -1,0 +1,742 @@
+{
+  "scenario": "degraded",
+  "seed": 2026,
+  "reorder_window_ms": 600,
+  "late_policy": "Each of the two channels is processed independently. A packet is late when its event time is at or below an already committed event time, or older than maxSeenEvent - reorderWindowMs on arrival. Late packets are logged to late_messages.csv and dropped from the primary replay. Out-of-order packets inside the reorder window are buffered and committed in ascending event-time order. At end of stream the remaining buffer is flushed in event-time order.",
+  "stream_start_ms": 1777615200000,
+  "stream_start_utc": "2026-05-01T06:00:00.000Z",
+  "input": {
+    "nav_packets": 213,
+    "beam_pings": 1000,
+    "beam_rows": 99950
+  },
+  "channels": [
+    {
+      "channel": "navigation",
+      "packets_sent": 213,
+      "transport_lost": 3,
+      "delivered": 210,
+      "late_dropped": 2,
+      "packets_committed": 208,
+      "loss_rate": 0.02,
+      "delay_min_ms": 25,
+      "delay_max_ms": 1200,
+      "reorder_window_ms": 600,
+      "lost_packets": [
+        {
+          "event_ms": 1777615311000,
+          "event_utc": "2026-05-01T06:01:51.000Z",
+          "key": "nav@2026-05-01T06:01:51.000Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615370000,
+          "event_utc": "2026-05-01T06:02:50.000Z",
+          "key": "nav@2026-05-01T06:02:50.000Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615385000,
+          "event_utc": "2026-05-01T06:03:05.000Z",
+          "key": "nav@2026-05-01T06:03:05.000Z",
+          "reason": "packet_loss"
+        }
+      ],
+      "late_messages": [
+        {
+          "channel": "navigation",
+          "event_ms": 1777615228000,
+          "event_utc": "2026-05-01T06:00:28.000Z",
+          "arrival_ms": 1777615229140,
+          "event_offset_ms": 28000,
+          "arrival_offset_ms": 29140,
+          "key": "nav@2026-05-01T06:00:28.000Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "navigation",
+          "event_ms": 1777615320000,
+          "event_utc": "2026-05-01T06:02:00.000Z",
+          "arrival_ms": 1777615321178,
+          "event_offset_ms": 120000,
+          "arrival_offset_ms": 121178,
+          "key": "nav@2026-05-01T06:02:00.000Z",
+          "reason": "older_than_watermark"
+        }
+      ]
+    },
+    {
+      "channel": "bathymetry",
+      "packets_sent": 1000,
+      "transport_lost": 25,
+      "delivered": 975,
+      "late_dropped": 50,
+      "packets_committed": 925,
+      "loss_rate": 0.03,
+      "delay_min_ms": 25,
+      "delay_max_ms": 1200,
+      "reorder_window_ms": 600,
+      "lost_packets": [
+        {
+          "event_ms": 1777615203200,
+          "event_utc": "2026-05-01T06:00:03.200Z",
+          "key": "1/17@2026-05-01T06:00:03.200Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615205000,
+          "event_utc": "2026-05-01T06:00:05.000Z",
+          "key": "1/26@2026-05-01T06:00:05.000Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615210400,
+          "event_utc": "2026-05-01T06:00:10.400Z",
+          "key": "1/53@2026-05-01T06:00:10.400Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615213200,
+          "event_utc": "2026-05-01T06:00:13.200Z",
+          "key": "1/67@2026-05-01T06:00:13.200Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615226400,
+          "event_utc": "2026-05-01T06:00:26.400Z",
+          "key": "1/133@2026-05-01T06:00:26.400Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615233400,
+          "event_utc": "2026-05-01T06:00:33.400Z",
+          "key": "1/168@2026-05-01T06:00:33.400Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615235400,
+          "event_utc": "2026-05-01T06:00:35.400Z",
+          "key": "1/178@2026-05-01T06:00:35.400Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615235600,
+          "event_utc": "2026-05-01T06:00:35.600Z",
+          "key": "1/179@2026-05-01T06:00:35.600Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615239600,
+          "event_utc": "2026-05-01T06:00:39.600Z",
+          "key": "1/199@2026-05-01T06:00:39.600Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615251400,
+          "event_utc": "2026-05-01T06:00:51.400Z",
+          "key": "1/258@2026-05-01T06:00:51.400Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615253200,
+          "event_utc": "2026-05-01T06:00:53.200Z",
+          "key": "1/267@2026-05-01T06:00:53.200Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615261000,
+          "event_utc": "2026-05-01T06:01:01.000Z",
+          "key": "1/306@2026-05-01T06:01:01.000Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615262800,
+          "event_utc": "2026-05-01T06:01:02.800Z",
+          "key": "1/315@2026-05-01T06:01:02.800Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615267600,
+          "event_utc": "2026-05-01T06:01:07.600Z",
+          "key": "1/339@2026-05-01T06:01:07.600Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615279400,
+          "event_utc": "2026-05-01T06:01:19.400Z",
+          "key": "1/398@2026-05-01T06:01:19.400Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615336000,
+          "event_utc": "2026-05-01T06:02:16.000Z",
+          "key": "2/81@2026-05-01T06:02:16.000Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615343400,
+          "event_utc": "2026-05-01T06:02:23.400Z",
+          "key": "2/118@2026-05-01T06:02:23.400Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615343800,
+          "event_utc": "2026-05-01T06:02:23.800Z",
+          "key": "2/120@2026-05-01T06:02:23.800Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615351200,
+          "event_utc": "2026-05-01T06:02:31.200Z",
+          "key": "2/157@2026-05-01T06:02:31.200Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615361800,
+          "event_utc": "2026-05-01T06:02:41.800Z",
+          "key": "2/210@2026-05-01T06:02:41.800Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615362400,
+          "event_utc": "2026-05-01T06:02:42.400Z",
+          "key": "2/213@2026-05-01T06:02:42.400Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615386000,
+          "event_utc": "2026-05-01T06:03:06.000Z",
+          "key": "2/331@2026-05-01T06:03:06.000Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615392600,
+          "event_utc": "2026-05-01T06:03:12.600Z",
+          "key": "2/364@2026-05-01T06:03:12.600Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615394200,
+          "event_utc": "2026-05-01T06:03:14.200Z",
+          "key": "2/372@2026-05-01T06:03:14.200Z",
+          "reason": "packet_loss"
+        },
+        {
+          "event_ms": 1777615417200,
+          "event_utc": "2026-05-01T06:03:37.200Z",
+          "key": "2/487@2026-05-01T06:03:37.200Z",
+          "reason": "packet_loss"
+        }
+      ],
+      "late_messages": [
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615202200,
+          "event_utc": "2026-05-01T06:00:02.200Z",
+          "arrival_ms": 1777615203295,
+          "event_offset_ms": 2200,
+          "arrival_offset_ms": 3295,
+          "key": "1/12@2026-05-01T06:00:02.200Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615210800,
+          "event_utc": "2026-05-01T06:00:10.800Z",
+          "arrival_ms": 1777615211791,
+          "event_offset_ms": 10800,
+          "arrival_offset_ms": 11791,
+          "key": "1/55@2026-05-01T06:00:10.800Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615215800,
+          "event_utc": "2026-05-01T06:00:15.800Z",
+          "arrival_ms": 1777615216921,
+          "event_offset_ms": 15800,
+          "arrival_offset_ms": 16921,
+          "key": "1/80@2026-05-01T06:00:15.800Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615217600,
+          "event_utc": "2026-05-01T06:00:17.600Z",
+          "arrival_ms": 1777615218670,
+          "event_offset_ms": 17600,
+          "arrival_offset_ms": 18670,
+          "key": "1/89@2026-05-01T06:00:17.600Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615227000,
+          "event_utc": "2026-05-01T06:00:27.000Z",
+          "arrival_ms": 1777615228198,
+          "event_offset_ms": 27000,
+          "arrival_offset_ms": 28198,
+          "key": "1/136@2026-05-01T06:00:27.000Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615227600,
+          "event_utc": "2026-05-01T06:00:27.600Z",
+          "arrival_ms": 1777615228633,
+          "event_offset_ms": 27600,
+          "arrival_offset_ms": 28633,
+          "key": "1/139@2026-05-01T06:00:27.600Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615229400,
+          "event_utc": "2026-05-01T06:00:29.400Z",
+          "arrival_ms": 1777615230417,
+          "event_offset_ms": 29400,
+          "arrival_offset_ms": 30417,
+          "key": "1/148@2026-05-01T06:00:29.400Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615240200,
+          "event_utc": "2026-05-01T06:00:40.200Z",
+          "arrival_ms": 1777615241317,
+          "event_offset_ms": 40200,
+          "arrival_offset_ms": 41317,
+          "key": "1/202@2026-05-01T06:00:40.200Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615252600,
+          "event_utc": "2026-05-01T06:00:52.600Z",
+          "arrival_ms": 1777615253756,
+          "event_offset_ms": 52600,
+          "arrival_offset_ms": 53756,
+          "key": "1/264@2026-05-01T06:00:52.600Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615257200,
+          "event_utc": "2026-05-01T06:00:57.200Z",
+          "arrival_ms": 1777615258244,
+          "event_offset_ms": 57200,
+          "arrival_offset_ms": 58244,
+          "key": "1/287@2026-05-01T06:00:57.200Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615257600,
+          "event_utc": "2026-05-01T06:00:57.600Z",
+          "arrival_ms": 1777615258773,
+          "event_offset_ms": 57600,
+          "arrival_offset_ms": 58773,
+          "key": "1/289@2026-05-01T06:00:57.600Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615258600,
+          "event_utc": "2026-05-01T06:00:58.600Z",
+          "arrival_ms": 1777615259738,
+          "event_offset_ms": 58600,
+          "arrival_offset_ms": 59738,
+          "key": "1/294@2026-05-01T06:00:58.600Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615258800,
+          "event_utc": "2026-05-01T06:00:58.800Z",
+          "arrival_ms": 1777615259881,
+          "event_offset_ms": 58800,
+          "arrival_offset_ms": 59881,
+          "key": "1/295@2026-05-01T06:00:58.800Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615262400,
+          "event_utc": "2026-05-01T06:01:02.400Z",
+          "arrival_ms": 1777615263460,
+          "event_offset_ms": 62400,
+          "arrival_offset_ms": 63460,
+          "key": "1/313@2026-05-01T06:01:02.400Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615264800,
+          "event_utc": "2026-05-01T06:01:04.800Z",
+          "arrival_ms": 1777615265934,
+          "event_offset_ms": 64800,
+          "arrival_offset_ms": 65934,
+          "key": "1/325@2026-05-01T06:01:04.800Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615269200,
+          "event_utc": "2026-05-01T06:01:09.200Z",
+          "arrival_ms": 1777615270353,
+          "event_offset_ms": 69200,
+          "arrival_offset_ms": 70353,
+          "key": "1/347@2026-05-01T06:01:09.200Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615274800,
+          "event_utc": "2026-05-01T06:01:14.800Z",
+          "arrival_ms": 1777615275807,
+          "event_offset_ms": 74800,
+          "arrival_offset_ms": 75807,
+          "key": "1/375@2026-05-01T06:01:14.800Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615284800,
+          "event_utc": "2026-05-01T06:01:24.800Z",
+          "arrival_ms": 1777615285870,
+          "event_offset_ms": 84800,
+          "arrival_offset_ms": 85870,
+          "key": "1/425@2026-05-01T06:01:24.800Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615291200,
+          "event_utc": "2026-05-01T06:01:31.200Z",
+          "arrival_ms": 1777615292259,
+          "event_offset_ms": 91200,
+          "arrival_offset_ms": 92259,
+          "key": "1/457@2026-05-01T06:01:31.200Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615292400,
+          "event_utc": "2026-05-01T06:01:32.400Z",
+          "arrival_ms": 1777615293417,
+          "event_offset_ms": 92400,
+          "arrival_offset_ms": 93417,
+          "key": "1/463@2026-05-01T06:01:32.400Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615293400,
+          "event_utc": "2026-05-01T06:01:33.400Z",
+          "arrival_ms": 1777615294544,
+          "event_offset_ms": 93400,
+          "arrival_offset_ms": 94544,
+          "key": "1/468@2026-05-01T06:01:33.400Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615295000,
+          "event_utc": "2026-05-01T06:01:35.000Z",
+          "arrival_ms": 1777615295994,
+          "event_offset_ms": 95000,
+          "arrival_offset_ms": 95994,
+          "key": "1/476@2026-05-01T06:01:35.000Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615295200,
+          "event_utc": "2026-05-01T06:01:35.200Z",
+          "arrival_ms": 1777615296370,
+          "event_offset_ms": 95200,
+          "arrival_offset_ms": 96370,
+          "key": "1/477@2026-05-01T06:01:35.200Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615321800,
+          "event_utc": "2026-05-01T06:02:01.800Z",
+          "arrival_ms": 1777615322953,
+          "event_offset_ms": 121800,
+          "arrival_offset_ms": 122953,
+          "key": "2/10@2026-05-01T06:02:01.800Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615323800,
+          "event_utc": "2026-05-01T06:02:03.800Z",
+          "arrival_ms": 1777615324838,
+          "event_offset_ms": 123800,
+          "arrival_offset_ms": 124838,
+          "key": "2/20@2026-05-01T06:02:03.800Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615328800,
+          "event_utc": "2026-05-01T06:02:08.800Z",
+          "arrival_ms": 1777615329969,
+          "event_offset_ms": 128800,
+          "arrival_offset_ms": 129969,
+          "key": "2/45@2026-05-01T06:02:08.800Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615330400,
+          "event_utc": "2026-05-01T06:02:10.400Z",
+          "arrival_ms": 1777615331426,
+          "event_offset_ms": 130400,
+          "arrival_offset_ms": 131426,
+          "key": "2/53@2026-05-01T06:02:10.400Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615330600,
+          "event_utc": "2026-05-01T06:02:10.600Z",
+          "arrival_ms": 1777615331582,
+          "event_offset_ms": 130600,
+          "arrival_offset_ms": 131582,
+          "key": "2/54@2026-05-01T06:02:10.600Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615337400,
+          "event_utc": "2026-05-01T06:02:17.400Z",
+          "arrival_ms": 1777615338410,
+          "event_offset_ms": 137400,
+          "arrival_offset_ms": 138410,
+          "key": "2/88@2026-05-01T06:02:17.400Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615339800,
+          "event_utc": "2026-05-01T06:02:19.800Z",
+          "arrival_ms": 1777615340763,
+          "event_offset_ms": 139800,
+          "arrival_offset_ms": 140763,
+          "key": "2/100@2026-05-01T06:02:19.800Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615342800,
+          "event_utc": "2026-05-01T06:02:22.800Z",
+          "arrival_ms": 1777615343848,
+          "event_offset_ms": 142800,
+          "arrival_offset_ms": 143848,
+          "key": "2/115@2026-05-01T06:02:22.800Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615346600,
+          "event_utc": "2026-05-01T06:02:26.600Z",
+          "arrival_ms": 1777615347550,
+          "event_offset_ms": 146600,
+          "arrival_offset_ms": 147550,
+          "key": "2/134@2026-05-01T06:02:26.600Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615347600,
+          "event_utc": "2026-05-01T06:02:27.600Z",
+          "arrival_ms": 1777615348720,
+          "event_offset_ms": 147600,
+          "arrival_offset_ms": 148720,
+          "key": "2/139@2026-05-01T06:02:27.600Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615348000,
+          "event_utc": "2026-05-01T06:02:28.000Z",
+          "arrival_ms": 1777615348842,
+          "event_offset_ms": 148000,
+          "arrival_offset_ms": 148842,
+          "key": "2/141@2026-05-01T06:02:28.000Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615351800,
+          "event_utc": "2026-05-01T06:02:31.800Z",
+          "arrival_ms": 1777615352983,
+          "event_offset_ms": 151800,
+          "arrival_offset_ms": 152983,
+          "key": "2/160@2026-05-01T06:02:31.800Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615353200,
+          "event_utc": "2026-05-01T06:02:33.200Z",
+          "arrival_ms": 1777615354207,
+          "event_offset_ms": 153200,
+          "arrival_offset_ms": 154207,
+          "key": "2/167@2026-05-01T06:02:33.200Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615364800,
+          "event_utc": "2026-05-01T06:02:44.800Z",
+          "arrival_ms": 1777615365766,
+          "event_offset_ms": 164800,
+          "arrival_offset_ms": 165766,
+          "key": "2/225@2026-05-01T06:02:44.800Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615367800,
+          "event_utc": "2026-05-01T06:02:47.800Z",
+          "arrival_ms": 1777615368749,
+          "event_offset_ms": 167800,
+          "arrival_offset_ms": 168749,
+          "key": "2/240@2026-05-01T06:02:47.800Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615370200,
+          "event_utc": "2026-05-01T06:02:50.200Z",
+          "arrival_ms": 1777615371317,
+          "event_offset_ms": 170200,
+          "arrival_offset_ms": 171317,
+          "key": "2/252@2026-05-01T06:02:50.200Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615372400,
+          "event_utc": "2026-05-01T06:02:52.400Z",
+          "arrival_ms": 1777615373549,
+          "event_offset_ms": 172400,
+          "arrival_offset_ms": 173549,
+          "key": "2/263@2026-05-01T06:02:52.400Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615378000,
+          "event_utc": "2026-05-01T06:02:58.000Z",
+          "arrival_ms": 1777615378948,
+          "event_offset_ms": 178000,
+          "arrival_offset_ms": 178948,
+          "key": "2/291@2026-05-01T06:02:58.000Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615381200,
+          "event_utc": "2026-05-01T06:03:01.200Z",
+          "arrival_ms": 1777615382161,
+          "event_offset_ms": 181200,
+          "arrival_offset_ms": 182161,
+          "key": "2/307@2026-05-01T06:03:01.200Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615386200,
+          "event_utc": "2026-05-01T06:03:06.200Z",
+          "arrival_ms": 1777615387326,
+          "event_offset_ms": 186200,
+          "arrival_offset_ms": 187326,
+          "key": "2/332@2026-05-01T06:03:06.200Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615388800,
+          "event_utc": "2026-05-01T06:03:08.800Z",
+          "arrival_ms": 1777615389932,
+          "event_offset_ms": 188800,
+          "arrival_offset_ms": 189932,
+          "key": "2/345@2026-05-01T06:03:08.800Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615389800,
+          "event_utc": "2026-05-01T06:03:09.800Z",
+          "arrival_ms": 1777615390832,
+          "event_offset_ms": 189800,
+          "arrival_offset_ms": 190832,
+          "key": "2/350@2026-05-01T06:03:09.800Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615392200,
+          "event_utc": "2026-05-01T06:03:12.200Z",
+          "arrival_ms": 1777615393300,
+          "event_offset_ms": 192200,
+          "arrival_offset_ms": 193300,
+          "key": "2/362@2026-05-01T06:03:12.200Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615395400,
+          "event_utc": "2026-05-01T06:03:15.400Z",
+          "arrival_ms": 1777615396456,
+          "event_offset_ms": 195400,
+          "arrival_offset_ms": 196456,
+          "key": "2/378@2026-05-01T06:03:15.400Z",
+          "reason": "older_than_watermark"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615403600,
+          "event_utc": "2026-05-01T06:03:23.600Z",
+          "arrival_ms": 1777615404629,
+          "event_offset_ms": 203600,
+          "arrival_offset_ms": 204629,
+          "key": "2/419@2026-05-01T06:03:23.600Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615411600,
+          "event_utc": "2026-05-01T06:03:31.600Z",
+          "arrival_ms": 1777615412788,
+          "event_offset_ms": 211600,
+          "arrival_offset_ms": 212788,
+          "key": "2/459@2026-05-01T06:03:31.600Z",
+          "reason": "event_at_or_before_committed"
+        },
+        {
+          "channel": "bathymetry",
+          "event_ms": 1777615416200,
+          "event_utc": "2026-05-01T06:03:36.200Z",
+          "arrival_ms": 1777615417121,
+          "event_offset_ms": 216200,
+          "arrival_offset_ms": 217121,
+          "key": "2/482@2026-05-01T06:03:36.200Z",
+          "reason": "event_at_or_before_committed"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "nav_rows": 208,
+    "beam_pings": 925,
+    "beam_rows": 92438,
+    "nav_sha256": "3bb1e9a29aed2bfe36c61986083c7db8b0a131283227eb814d29496f57974dac",
+    "beams_sha256": "864a28e95f338bb8ae1298cbaa0bdab5d0eb9c08d26a69a575580c68ca3a742b"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "scenario": "ideal",
+  "seed": 42,
+  "reorder_window_ms": 500,
+  "late_policy": "Each of the two channels is processed independently. A packet is late when its event time is at or below an already committed event time, or older than maxSeenEvent - reorderWindowMs on arrival. Late packets are logged to late_messages.csv and dropped from the primary replay. Out-of-order packets inside the reorder window are buffered and committed in ascending event-time order. At end of stream the remaining buffer is flushed in event-time order.",
+  "stream_start_ms": 1777615200000,
+  "stream_start_utc": "2026-05-01T06:00:00.000Z",
+  "input": {
+    "nav_packets": 221,
+    "beam_pings": 1000,
+    "beam_rows": 101000
+  },
+  "channels": [
+    {
+      "channel": "navigation",
+      "packets_sent": 221,
+      "transport_lost": 0,
+      "delivered": 221,
+      "late_dropped": 0,
+      "packets_committed": 221,
+      "loss_rate": 0,
+      "delay_min_ms": 50,
+      "delay_max_ms": 50,
+      "reorder_window_ms": 500,
+      "lost_packets": [],
+      "late_messages": []
+    },
+    {
+      "channel": "bathymetry",
+      "packets_sent": 1000,
+      "transport_lost": 0,
+      "delivered": 1000,
+      "late_dropped": 0,
+      "packets_committed": 1000,
+      "loss_rate": 0,
+      "delay_min_ms": 50,
+      "delay_max_ms": 50,
+      "reorder_window_ms": 500,
+      "lost_packets": [],
+      "late_messages": []
+    }
+  ],
+  "output": {
+    "nav_rows": 221,
+    "beam_pings": 1000,
+    "beam_rows": 101000,
+    "nav_sha256": "7bb2549688210ce691165804d0b013ae3e4a737f9affce71cd83f3f3f42100cc",
+    "beams_sha256": "aef4fc73776d40c29498202a5e6b03e1ec6903575d7c974c53db6f7412ee686c"
+  }
+}

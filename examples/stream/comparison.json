@@ -1,0 +1,228 @@
+{
+  "schema_version": "1.0",
+  "synthetic": true,
+  "description": "Go stream emulator (two independent channels: navigation and bathymetry pings) compared with file replay through js/core.js.",
+  "late_policy": "Each channel is independent. A packet is late when its event time is <= an already committed event time, or older than maxSeenEvent - reorderWindowMs on arrival. Late packets are logged in late_messages.csv and dropped from the primary replay. Out-of-order packets inside the reorder window are buffered and committed in event-time order; at end of stream the buffer is flushed in event-time order.",
+  "scenarios": [
+    {
+      "name": "ideal",
+      "source_dataset": "clean",
+      "scenario": "ideal",
+      "seed": 42,
+      "command": "go run ./cmd/emulator -input demo/clean -output <tmp> -scenario ideal -seed 42",
+      "emulator_output": [
+        "stream emulator: scenario=ideal seed=42 window=500ms",
+        "  input:  nav packets=221, beam pings=1000, beam rows=101000",
+        "  nav:    committed=221, lost=0, late-dropped=0",
+        "  beams:  committed=1000 pings/101000 rows, lost=0, late-dropped=0",
+        "  output: C:\\Users\\alasd\\AppData\\Local\\Temp\\rsr-stream-ideal-ZxKAZK\\out"
+      ],
+      "receiver_report": "ideal/receiver_report.json",
+      "late_messages": "ideal/late_messages.csv",
+      "byte_identical_inputs": {
+        "nav": true,
+        "beams": true
+      },
+      "summary_events_gaps_equal": true,
+      "file_replay": {
+        "pings": 1000,
+        "beams": 101000,
+        "no_nav_pings": 0,
+        "no_nav_beams": 0,
+        "suspect_beams": 0,
+        "untested_beams": 0,
+        "raw_filled_cells": 6300,
+        "raw_empty_cells": 0,
+        "reviewed_filled_cells": 6300,
+        "reviewed_empty_cells": 0,
+        "raw_coverage": 1,
+        "reviewed_coverage": 1,
+        "event_counts": {
+          "navigation_gap": 0,
+          "suspect_depth": 0
+        },
+        "event_list": []
+      },
+      "stream_replay": {
+        "pings": 1000,
+        "beams": 101000,
+        "no_nav_pings": 0,
+        "no_nav_beams": 0,
+        "suspect_beams": 0,
+        "untested_beams": 0,
+        "raw_filled_cells": 6300,
+        "raw_empty_cells": 0,
+        "reviewed_filled_cells": 6300,
+        "reviewed_empty_cells": 0,
+        "raw_coverage": 1,
+        "reviewed_coverage": 1,
+        "event_counts": {
+          "navigation_gap": 0,
+          "suspect_depth": 0
+        },
+        "event_list": []
+      },
+      "differences": {
+        "pings": 0,
+        "beams": 0,
+        "no_nav_pings": 0,
+        "no_nav_beams": 0,
+        "suspect_beams": 0,
+        "untested_beams": 0,
+        "raw_filled_cells": 0,
+        "raw_empty_cells": 0,
+        "reviewed_filled_cells": 0,
+        "reviewed_empty_cells": 0
+      },
+      "transport": {
+        "nav": {
+          "sent": 221,
+          "committed": 221,
+          "transport_lost": 0,
+          "late_dropped": 0
+        },
+        "bathymetry": {
+          "sent": 1000,
+          "committed": 1000,
+          "transport_lost": 0,
+          "late_dropped": 0
+        }
+      }
+    },
+    {
+      "name": "degraded",
+      "source_dataset": "faulty",
+      "scenario": "degraded",
+      "seed": 2026,
+      "command": "go run ./cmd/emulator -input demo/faulty -output <tmp> -scenario degraded -seed 2026",
+      "emulator_output": [
+        "stream emulator: scenario=degraded seed=2026 window=600ms",
+        "  input:  nav packets=213, beam pings=1000, beam rows=99950",
+        "  nav:    committed=208, lost=3, late-dropped=2",
+        "  beams:  committed=925 pings/92438 rows, lost=25, late-dropped=50",
+        "  output: C:\\Users\\alasd\\AppData\\Local\\Temp\\rsr-stream-degraded-VLLPHn\\out"
+      ],
+      "receiver_report": "degraded/receiver_report.json",
+      "late_messages": "degraded/late_messages.csv",
+      "byte_identical_inputs": {
+        "nav": false,
+        "beams": false
+      },
+      "summary_events_gaps_equal": false,
+      "file_replay": {
+        "pings": 1000,
+        "beams": 99950,
+        "no_nav_pings": 44,
+        "no_nav_beams": 4444,
+        "suspect_beams": 1,
+        "untested_beams": 0,
+        "raw_filled_cells": 6023,
+        "raw_empty_cells": 277,
+        "reviewed_filled_cells": 6023,
+        "reviewed_empty_cells": 277,
+        "raw_coverage": 0.956032,
+        "reviewed_coverage": 0.956032,
+        "event_counts": {
+          "navigation_gap": 1,
+          "suspect_depth": 1
+        },
+        "event_list": [
+          {
+            "type": "NAVIGATION_GAP",
+            "start_utc": "2026-05-01T06:00:39.000Z",
+            "end_utc": "2026-05-01T06:00:48.000Z",
+            "line_id": null,
+            "ping_id": null,
+            "beam_id": null,
+            "affected_pings": 44,
+            "value": 9000,
+            "file": "nav.csv",
+            "line": 41
+          },
+          {
+            "type": "SUSPECT_DEPTH",
+            "start_utc": "2026-05-01T06:02:30.000Z",
+            "end_utc": "2026-05-01T06:02:30.000Z",
+            "line_id": "2",
+            "ping_id": "151",
+            "beam_id": 50,
+            "affected_pings": null,
+            "value": 6.023,
+            "file": "beams.csv",
+            "line": 65702
+          }
+        ]
+      },
+      "stream_replay": {
+        "pings": 925,
+        "beams": 92438,
+        "no_nav_pings": 42,
+        "no_nav_beams": 4242,
+        "suspect_beams": 1,
+        "untested_beams": 0,
+        "raw_filled_cells": 6016,
+        "raw_empty_cells": 284,
+        "reviewed_filled_cells": 6016,
+        "reviewed_empty_cells": 284,
+        "raw_coverage": 0.954921,
+        "reviewed_coverage": 0.954921,
+        "event_counts": {
+          "navigation_gap": 1,
+          "suspect_depth": 1
+        },
+        "event_list": [
+          {
+            "type": "NAVIGATION_GAP",
+            "start_utc": "2026-05-01T06:00:39.000Z",
+            "end_utc": "2026-05-01T06:00:48.000Z",
+            "line_id": null,
+            "ping_id": null,
+            "beam_id": null,
+            "affected_pings": 42,
+            "value": 9000,
+            "file": "nav.csv",
+            "line": 40
+          },
+          {
+            "type": "SUSPECT_DEPTH",
+            "start_utc": "2026-05-01T06:02:30.000Z",
+            "end_utc": "2026-05-01T06:02:30.000Z",
+            "line_id": "2",
+            "ping_id": "151",
+            "beam_id": 50,
+            "affected_pings": null,
+            "value": 6.023,
+            "file": "beams.csv",
+            "line": 60450
+          }
+        ]
+      },
+      "differences": {
+        "pings": -75,
+        "beams": -7512,
+        "no_nav_pings": -2,
+        "no_nav_beams": -202,
+        "suspect_beams": 0,
+        "untested_beams": 0,
+        "raw_filled_cells": -7,
+        "raw_empty_cells": 7,
+        "reviewed_filled_cells": -7,
+        "reviewed_empty_cells": 7
+      },
+      "transport": {
+        "nav": {
+          "sent": 213,
+          "committed": 208,
+          "transport_lost": 3,
+          "late_dropped": 2
+        },
+        "bathymetry": {
+          "sent": 1000,
+          "committed": 925,
+          "transport_lost": 25,
+          "late_dropped": 50
+        }
+      }
+    }
+  ]
+}
