@@ -1,13 +1,21 @@
-# River Survey Replay
+# River Survey Replay v1.0
 
 A local, offline replay and QA workspace for a small multibeam river survey.
 It reproduces a recorded run, grows the surveyed swath on a metric map, flags
-navigation gaps and depth outliers, and lets you trace every flag back to the
-source CSV row.
+navigation gaps and depth outliers, and traces every flag back to the source
+CSV row.
 
-The interface, this README and the example outputs are in English. The
-project needs no account, map key, backend or instrument connection. It is a
-training and review aid; it is not intended for navigation or survey
+Version 1.0 adds two integration paths beyond the synthetic demo:
+
+- a **real public NOAA NCEI B00155 fragment** imported as already georeferenced
+  beams from an MB-System `mblist` export, with provenance, checksums and an
+  independent point-for-point check;
+- a **Go stream emulator** with two independent channels (navigation and
+  bathymetry pings), deterministic delays, reordering and packet loss, plus a
+  documented late-message policy and comparison against file replay.
+
+The project needs no account, map key, backend or instrument connection. It is
+a training and review aid; it is not intended for navigation or survey
 acceptance.
 
 ![Faulty demo, depth outlier selected](docs/screenshot.png)
@@ -17,14 +25,21 @@ cross-track profile and inspected against its local median and source row.*
 
 ![Navigation gap selected](docs/screenshot-gap.png)
 
-*The navigation gap at 39–48 s: the two edge fixes are marked, the gap is not
-connected by a track line, and the affected NO_NAV pings stay in the profile
-and journal only.*
+*The synthetic navigation gap at 39–48 s: the two edge fixes are marked, the
+gap is not connected by a track line, and the affected NO_NAV pings stay in the
+profile and journal only.*
+
+![Real NOAA B00155 fragment](docs/screenshot-real.png)
+
+*The real NOAA NCEI B00155 fragment opened through the georeferenced-beam
+import: 480 pings / 6,832 beams, 50 m display grid, and a depth outlier at
+ping 166 inspected against its source row.*
 
 ## Quick start
 
 Requirements: a modern browser and any static file server. Python 3 is enough
-for the server; Node.js 24 is needed only for the tests and browser check.
+for the server; Node.js 24 is used for tests and the browser check, and Go 1.22+
+is used for the stream emulator.
 
 ```bash
 # from the repository root
@@ -32,12 +47,20 @@ python -m http.server 8000 --bind 127.0.0.1
 ```
 
 Open `http://127.0.0.1:8000/`. There is no build step and no npm install: the
-app is plain ES modules, a Web Worker and Canvas, and the demo inputs are
+app is plain ES modules, a Web Worker and Canvas, and all demo/real inputs are
 checked-in static files. Serving over HTTP is required because ES modules and
 module workers do not run from `file://`.
 
-To load your own survey, use **Load local files**. The four files are read with
-the browser File API and processed in a Web Worker; nothing is uploaded.
+The dataset switch contains **Demo · Faulty**, **Demo · Clean** and
+**Real · NOAA B00155**. **Load local files** supports two import tabs:
+
+- **Nav + beams** — the four demo-style files `nav.csv`, `beams.csv`,
+  `area.geojson`, `config.json`;
+- **Georeferenced beams (mblist)** — a normalized CSV from MB-System
+  `mblist`, plus `area.geojson` and `config.json`.
+
+Local files are read with the browser File API and processed in a Web Worker;
+nothing is uploaded.
 
 ## 90-second demo
 
@@ -55,6 +78,8 @@ the browser File API and processed in a Web Worker; nothing is uploaded.
    the grid and drawn dimmed with a cross; final empty cells remain visible in
    the Gaps layer. Download **events.csv**, **gaps.geojson** (active mode) and
    **summary.json** from the export group.
+5. Optionally switch to **Real · NOAA B00155** and inspect the real fragment:
+   two depth outliers, 13 untested beams, 480 pings and the 50 m display grid.
 
 Playback controls: **▶ Play / ⏸ Pause**, **⏮ / ⏭** for previous/next ping,
 speed **×1 / ×10 / ×50**, **↺** to reset, and a draggable UTC timeline with
@@ -65,19 +90,31 @@ is not in a button or input.
 
 - `demo/clean/` and `demo/faulty/` — the four input files for the synthetic
   demo, plus `demo/truth.json` with the expected events and counts.
+- `real-data/noaa-b00155/` — the real NOAA NCEI B00155 fragment, its
+  provenance, checksums, metadata, MB-System `mblist` output and verification
+  report. See [real-data/noaa-b00155/README.md](real-data/noaa-b00155/README.md).
 - `index.html`, `styles.css`, `js/` — the static UI, map, profile, timeline,
   Web Worker and processing engine.
+- `stream-emulator/` — the Go emulator with two independent channels,
+  deterministic transport simulation, receiver/watermark logic and Go tests.
 - `tools/generate_demo.py` — deterministic generator (`seed=42`) for the
   Synthetic datasets.
 - `tools/reference_check.py` — an independent Python implementation used to
   check the demo counts, coverage and events.
+- `tools/convert_mblist.py`, `tools/prepare_real_fragment.py`,
+  `tools/verify_real_fragment.py` — real-fragment conversion, display box and
+  independent verification.
 - `tools/export_demo.mjs` — rebuilds the checked-in exports under `examples/`.
+- `tools/stream_demo.mjs` — runs the Go emulator on the demos, replays the
+  reconstructed files through `js/core.js` and writes the comparison report.
 - `tools/browser_check.mjs` — headless Chrome/Edge acceptance check, rewind
   benchmark and screenshot generator.
 - `tests/core.test.mjs` — Node test suite covering the acceptance criteria.
-- `examples/clean/` and `examples/faulty/` — ready-to-open
+- `examples/clean/`, `examples/faulty/`, `examples/real/` — ready-to-open
   `events.csv`, `gaps.geojson` and `summary.json`.
-- `docs/screenshot.png`, `docs/screenshot-gap.png`, `docs/benchmark.json`.
+- `examples/stream/` — ideal/degraded receiver reports, late-message audit and
+  `comparison.json`.
+- `docs/` — screenshots and benchmark report.
 
 ### Data flow
 
@@ -100,17 +137,29 @@ flowchart LR
   REPLAY --> UI
 ```
 
-Parsing, validation and the initial full-route processing run in a module Web
-Worker so the page stays responsive. Rewinds rebuild the prefix state from the
-processed typed arrays; playback advances incrementally. Both paths are
-checked to produce identical counters, cell counts and depth medians.
+For the separate real-fragment path, already georeferenced beams
+(`t,line_id,ping_id,beam_id,lon,lat,depth_m,...`) bypass the navigation
+resolver and beam-offset georeferencing, are projected only to the local
+metric grid, and use the same depth flags, grid, replay and export engine.
+
+```mermaid
+flowchart LR
+  MB[MB-System mblist] --> N[mblist TSV]
+  N --> C[convert_mblist.py]
+  C --> G[georeferenced beams CSV]
+  R[NOAA raw mb15 + XYZ + metadata] --> V[verify_real_fragment.py]
+  V --> G
+  G --> IMP[Georeferenced importer]
+  IMP --> GRID[Local metric grid + profile]
+  GRID --> OUT[map · profile · events · gaps · summary]
+```
 
 ## Input format
 
 All files are UTF-8, CSV with a header and decimal points. UTC times are strict
-ISO-8601 with milliseconds and `Z`, for example
-`2026-05-01T06:00:00.000Z`; internally they are integer milliseconds since the
-Unix epoch. All identifiers are preserved between runs.
+ISO-8601 with milliseconds and `Z`, for example `2026-05-01T06:00:00.000Z`;
+internally they are integer milliseconds since the Unix epoch. All identifiers
+are preserved between runs.
 
 | File | Columns | Notes |
 |---|---|---|
@@ -119,20 +168,25 @@ Unix epoch. All identifiers are preserved between runs.
 | `area.geojson` | Polygon | WGS84 coordinates in `[longitude, latitude]` order. A GeoJSON `Polygon`, or a `Feature`/`FeatureCollection` containing one, is accepted. |
 | `config.json` | `max_gap_ms,cell_m,spike_m,origin_lon,origin_lat` | Demo values: `2000`, `2`, `1.5`, `30.0`, `60.0`. Missing or invalid numeric parameters fall back to those defaults and are logged. |
 
-Rules applied while reading:
+### Georeferenced beams CSV
 
-- The beam key is `(line_id, ping_id, beam_id)`. All beams of a ping must share
-  one timestamp; a mismatching timestamp is rejected with file and line.
-- Exact duplicate rows are counted once, ignored after the first copy, and the
-  duplicate counter is shown in the journal and `summary.json`.
-- Contradictory duplicate position times or beam keys are rejected and logged
-  with the file and 1-based source line. The first occurrence is kept.
-- Invalid numbers, empty required fields, coordinates outside their WGS84
-  range, headings outside `[0, 360]`, invalid `fix_valid` values and negative
-  depths go to the error journal with file and line.
-- Rows are sorted by time (then line, ping and beam) before processing. Source
-  file line numbers remain attached to the original rows.
-- Input files are never modified.
+Separate import for already positioned beams:
+
+```text
+t,line_id,ping_id,beam_id,lon,lat,depth_m,across_m,heading_deg
+```
+
+The first seven columns are required; `across_m` and `heading_deg` are optional
+and `across_m` is used only for the profile x-axis. Rules are the same as for
+`beams.csv`: key `(line_id,ping_id,beam_id)`, one timestamp per ping, exact
+duplicates counted once, contradictory or invalid rows logged with file and
+line. The importer does **not** use vessel navigation and does **not**
+recompute the supplied beam coordinates; it only projects lon/lat to the local
+metric grid. A beam CSV that lacks ping/beam identifiers (for example an
+XYZ-only file) is not accepted: identifiers are never invented from a grid or
+GeoTIFF. The shipped real fragment has the full field set from MB-System, so
+the profile and events are available; a hypothetical XYZ-only dataset would
+only be suitable for map/grid display.
 
 ## Synthetic demo data
 
@@ -166,12 +220,81 @@ The generator never reads `truth.json`; the detector reads only the four input
 files. `truth.json` lists the expected events, source lines and acceptance
 counts.
 
+## Real NOAA NCEI B00155 fragment
+
+Selected public dataset: NOAA NCEI Multibeam Collection **B00155**, R/V
+**Surveyor**, 1988-08-05 to 1988-08-15, SeaBeam multibeam sonar (MB-System
+format 15). The chosen source file `88219-0730.sbo.mb15` is the smallest file
+in the B00155 listing and covers 1988-08-06 08:06:00–08:30:27 UTC.
+
+- **Author / publisher:** NOAA / NOAA National Centers for Environmental
+  Information (NCEI).
+- **Chief scientist / principal investigator:** William L. Stubblefield, NOAA
+  National Ocean Service.
+- **Metadata ID:** `gov.noaa.ngdc.mgg.multibeam:B00155_Multibeam`.
+- **Source files:** [B00155 file directory](https://data.ngdc.noaa.gov/platforms/ocean/ships/surveyor/B00155/multibeam/data/version1/MB/),
+  with the exact URLs, citation, license note, retrieval commands and SHA-256
+  checksums in [real-data/noaa-b00155/README.md](real-data/noaa-b00155/README.md)
+  and [SHA256SUMS](real-data/noaa-b00155/SHA256SUMS).
+- **License / use:** U.S. Government NOAA NCEI archival data. The metadata
+  marks access/use as `otherRestrictions`, includes liability notices, a
+  "not to be used for navigation" limitation and a raw-data disclaimer. The
+  unmodified source, NOAA XYZ, metadata and derived fragment are redistributed
+  with attribution. They are raw and not quality-controlled for survey
+  acceptance.
+
+### How the real fragment was obtained
+
+1. Downloaded `88219-0730.sbo.mb15`, `88219-0730.xyz` and the ISO metadata XML
+   from NOAA NCEI; their hashes are recorded in `SHA256SUMS`.
+2. Ran MB-System 5.8.2beta06 (`mbari/mbsystem` Docker image) on the raw
+   `.mb15` file:
+
+   ```bash
+   mblist -I real-data/noaa-b00155/88219-0730.sbo.mb15 -F15 -MA \
+          -OMN#XYzDH -X real-data/noaa-b00155/88219-0730.mblist.tsv
+   ```
+
+   The requested fields are Unix time, ping count, beam number, longitude,
+   latitude, depth, across-track distance and heading.
+3. Converted the raw TSV to `88219-0730_beams.csv` with
+   `tools/convert_mblist.py`; source rows, line numbers and identifiers are
+   preserved. No ping or beam identifier was reconstructed from a grid or
+   GeoTIFF.
+4. Defined an explicitly derived rectangular **display** box around all beam
+   positions (300 m margin) with `tools/prepare_real_fragment.py`; the official
+   survey boundary is not part of this small fragment. Display grid parameters
+   are `cell_m=50`, `spike_m=20 m`, origin at the fragment centre.
+5. Verified with `tools/verify_real_fragment.py`:
+   - all **6,832** imported rows match the raw MB-System `mblist` output;
+   - all **6,832** rows match NOAA NCEI's independent `88219-0730.xyz`
+     product within its published rounding;
+   - **20 matched sample points** (the brief requires at least 10) are stored
+     in `verification.json` with MB-System, imported and NOAA-XYZ values.
+
+### Real-fragment results
+
+| Metric | Value |
+|---|---|
+| Pings | 480 |
+| Georeferenced beams | 6,832 |
+| Time range | 1988-08-06T08:06:00.000Z – 1988-08-06T08:30:27.000Z |
+| Display grid | 36 × 180 = 6,480 cells, 50 m |
+| Filled cells (Raw / Reviewed) | 2,567 / 2,567 (39.6 %) |
+| Final empty cells | 3,913 |
+| SUSPECT_DEPTH at `spike_m=20 m` | 2 (ping 166 beam 3, ping 477 beam 2) |
+| UNTESTED beams | 13 |
+| No navigation channel | Position quality is `GEOREF`; vessel track and NO_NAV are not drawn |
+
+The two flags are review hints under the demo threshold; they are not a
+statement about the quality of the NOAA data.
+
 ## Processing rules
 
 1. **Local coordinates.** Valid positions are converted from WGS84 to local
    east/north metres with a spherical azimuthal equidistant projection centred
    on `origin_lon, origin_lat`. Local east/north axes are treated as true east
-   and north, which is sufficient for this small synthetic area. The inverse
+   and north, which is sufficient for these small areas. The inverse
    projection is used for GeoJSON export.
 2. **Navigation.** An exact timestamp match at a valid position is `FIX`.
    Between neighbouring valid positions with a time gap `≤ max_gap_ms`, east,
@@ -183,7 +306,9 @@ counts.
 3. **Georeferencing.** For heading `h`, across `a` and along `b`, a beam is at
    `E + a·cos(h) + b·sin(h)`, `N − a·sin(h) + b·cos(h)`. Thus for `h=0°`,
    `a=10 m, b=0` is 10 m east; for `h=90°` it is 10 m south. Beams from a
-   `NO_NAV` ping are never georeferenced.
+   `NO_NAV` ping are never georeferenced. In the separate georeferenced import,
+   supplied lon/lat values are used directly and only projected to local
+   metres; they are never recomputed from vessel navigation.
 4. **Depth control.** For each beam, take depths of the directly neighbouring
    beam numbers `±1` and `±2` in the same ping (up to four neighbours, minimum
    two neighbours = minimum three values including the beam itself) and use
@@ -225,7 +350,11 @@ type,start_utc,end_utc,line_id,ping_id,beam_id,value,threshold,unit,file,line,st
 - `SUSPECT_DEPTH`: `start_utc`/`end_utc` are the ping time; `line_id`,
   `ping_id`, `beam_id` identify the beam; `value` is `|depth − local median|`
   in metres; `threshold` is `spike_m`; `file`/`line` are the source beam row;
-  `details` is JSON with depth, local median, signed deviation and beam offsets.
+  `details` is JSON with depth, local median, signed deviation and beam
+  offsets.
+
+Georeferenced imports have no navigation channel, so their events are
+`SUSPECT_DEPTH` only.
 
 ### `gaps.geojson`
 
@@ -238,6 +367,8 @@ toggle mode; switch Raw/Reviewed before downloading if you need the other.
 The checked-in `examples/faulty/gaps.geojson` has 277 polygons: 221 in the
 navigation-gap block and 56 in the eastern strip beside the second line. The
 eastern strip lies to the right of the second line when north is up in QGIS.
+`examples/real/gaps.geojson` has 3,913 polygons for the derived real-fragment
+display box.
 
 ### `summary.json`
 
@@ -246,7 +377,8 @@ Deterministic, with no current time, generated timestamp or random value:
 ```json
 {
   "schema_version": "1.0",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "kind": "survey",
   "synthetic": true,
   "dataset": "faulty",
   "inputs": [{ "name": "nav.csv", "sha256": "…", "bytes": 12820 }],
@@ -265,13 +397,69 @@ Deterministic, with no current time, generated timestamp or random value:
 }
 ```
 
-(The example is abbreviated; the real file contains all four input hashes,
-all counts and full numeric values. See
-[examples/faulty/summary.json](examples/faulty/summary.json).)
+Georeferenced imports use `"kind": "georeferenced_beams"` and include a
+`provenance` object (cruise, citation, source URLs, license note) in addition
+to the three input hashes (`beams`, `area`, `config`). The full faulty example
+is in [examples/faulty/summary.json](examples/faulty/summary.json); the real
+fragment example is in [examples/real/summary.json](examples/real/summary.json).
+
+## Go stream emulator
+
+`stream-emulator/` is a dependency-free Go module. It reads a survey's
+`nav.csv` and `beams.csv` as the ground truth, builds one packet per navigation
+row and one packet per bathymetry ping (all beams of the ping in one payload),
+then simulates two independent channels with a deterministic SplitMix64 PRNG:
+
+- per-packet loss (packets that never arrive);
+- per-packet delay in a configured range, causing reordering;
+- an independent receiver per channel with a watermark/reorder buffer.
+
+Run it directly:
+
+```bash
+cd stream-emulator
+go run ./cmd/emulator -input ../demo/clean  -output /tmp/rsr-ideal    -scenario ideal    -seed 42
+go run ./cmd/emulator -input ../demo/faulty -output /tmp/rsr-degraded -scenario degraded -seed 2026
+go test ./...
+```
+
+`ideal` uses zero loss and fixed 50 ms delay; `degraded` uses 2 % navigation
+loss, 3 % ping loss, delays of 25–1200 ms and a 600 ms reorder window. The
+emulator writes reconstructed `nav.csv` and `beams.csv`, a deterministic
+`receiver_report.json` and `late_messages.csv`.
+
+### Late-message policy
+
+1. Each channel is independent: a late navigation packet is dropped/logged
+   without affecting the bathymetry channel and vice versa.
+2. A packet is **late** when its event time is at or below an already
+   committed event time, or older than `maxSeenEvent − reorderWindowMs` when it
+   arrives. Late packets are recorded in `late_messages.csv` and dropped from
+   the primary replay.
+3. Packets that arrive out of order but inside the reorder window are buffered
+   and committed in ascending event-time order; this is not a late loss.
+4. The watermark is `maxSeenEvent − reorderWindowMs` per channel. Once an event
+   is committed the channel never inserts an older event afterwards.
+5. At end of stream the remaining buffer is flushed in event-time order.
+
+`node tools/stream_demo.mjs` runs both scenarios, replays the reconstructed
+files through the same `js/core.js` engine and compares the result with file
+replay. Results are in [examples/stream/comparison.json](examples/stream/comparison.json):
+
+| Scenario | Source | Transport | File replay | Stream replay |
+|---|---|---|---|---|
+| `ideal`, seed 42 | demo clean | 221/221 nav, 1,000/1,000 ping packets; 0 lost, 0 late | 1,000 pings, 101,000 beams, 6,300 filled cells | **byte-identical** nav/beams; summary, events and gaps equal; 1,000 pings, 101,000 beams, 6,300 filled |
+| `degraded`, seed 2026 | demo faulty | nav 208/213 committed, 3 lost, 2 late; beams 925/1,000 pings committed, 25 lost, 50 late | 1,000 pings, 99,950 beams, 44 NO_NAV, 6,023 filled | 925 pings, 92,438 beams, 42 NO_NAV, 6,016 filled, 7 more empty cells |
+
+The degraded comparison reports every difference (`-75` pings, `-7,512` beams,
+`-2` NO_NAV pings, `-7` filled cells, `+7` empty cells); the suspect count and
+the two event types are unchanged. All 6,832 reconstructed pings/rows are
+deterministic for a given seed.
 
 ## Acceptance checks
 
-The checked-in demo and the Node/Python tests cover the v0.1 criteria:
+The synthetic v0.1 criteria and the v1.0 integration checks are covered by the
+Node, Python, Go and browser checks:
 
 | Criterion | Result |
 |---|---|
@@ -282,9 +470,15 @@ The checked-in demo and the Node/Python tests cover the v0.1 criteria:
 | Gap exactly 2.000 s interpolates; 2.001 s does not; boundaries valid | Pass |
 | Rewind 180 → 30 → 180 s gives identical counters and point sets | Pass |
 | Playback speed does not change the final report | Pass (report is computed once from full sorted inputs; playback only reads prefix state) |
-| Playback, event selection and export work after the page has loaded without network | Pass (both demos are fetched once at boot and kept in memory; exports are Blob downloads) |
-| Rewind on 101k-point demo takes ≤ 250 ms on the test machine | Pass — worst single rewind 18.9 ms; see below |
-| QGIS: eastern gap right of the second line, north up | GeoJSON is RFC 7946 WGS84 and tested for cell position; use the manual QGIS check below |
+| Playback, event selection and export work after the page has loaded without network | Pass (demos and real fragment are fetched once at boot; exports are Blob downloads) |
+| Rewind on 101k-point demo takes ≤ 250 ms on the test machine | Pass — worst single rewind 14.8 ms; see below |
+| Real public fragment with author, cruise ID, link, checksum and steps | B00155, NOAA NCEI, `real-data/noaa-b00155/README.md` and `SHA256SUMS` |
+| Separate georeferenced-beam import with UTC, ping, beam, coordinates and depth | Pass; MB-System mblist export path and local import tab |
+| At least 10 points checked against an independent tool | Pass — all 6,832 rows vs mblist and NOAA XYZ; 20 sample points in `verification.json` |
+| Missing identifiers are not invented from a grid/GeoTIFF | Pass — importer requires full identifiers; XYZ-only is refused |
+| Two-channel Go stream emulator with reproducible delays, reordering and loss | Pass — `go test ./...` and `examples/stream/` |
+| Compare stream result with file replay and document late-message rules | Pass — ideal byte-identical, degraded differences documented; policy above |
+| QGIS: eastern gap right of the second line, north up | GeoJSON is RFC 7946 WGS84 and tested; manual QGIS check below |
 
 ### QGIS check
 
@@ -295,6 +489,9 @@ The checked-in demo and the Node/Python tests cover the v0.1 criteria:
    121–151 m (56 cells), total 277 features.
 3. The eastern strip is at local eastings 52–60 m, east of the second survey
    line at 36 m. Properties show `row`, `col`, `cell_m` and `mode`.
+4. Open `examples/real/gaps.geojson` for the real fragment: 3,913 empty cells
+   in the derived 50 m display box around the NOAA track, with the same
+   properties and `mode=raw`.
 
 QGIS itself is not bundled in the repository; the checked-in GeoJSON is plain
 RFC 7946 and is validated structurally by the test suite. The automated run
@@ -306,14 +503,14 @@ Measured with `node tools/browser_check.mjs --runs 5 --json docs/benchmark.json`
 on the demo faulty dataset (99,950 beams, 1,000 pings) after the page became
 ready:
 
-- Machine: Windows 11 Pro 10.0.26300, AMD Ryzen AI 7 445 w/ Radeon 840M,
-  12 logical processors exposed to the browser.
+- Machine: Windows 11 Pro 10.0.26300, AMD Ryzen 445-class mobile processor
+  with Radeon 840M graphics, 12 logical processors exposed to the browser.
 - Browser: Google Chrome 158.0.8127.108, headless new mode
   (`HeadlessChrome/158.0.0.0`), viewport 1422 × 904, device pixel ratio 1.
 - Rewind benchmark: 180 s → 30 s → 180 s, including state rebuild, grid,
   map/profile/timeline Canvas rendering and panel updates.
-- 5 runs: worst single rewind **18.9 ms**; full three-seek sequence
-  26.7–43.3 ms. All 5 returned identical snapshots for the two 180 s states
+- 5 runs: worst single rewind **14.8 ms**; full three-seek sequence
+  18.0–32.9 ms. All 5 returned identical snapshots for the two 180 s states
   (`snapshot_equal: true`).
 - Limit in the brief: 250 ms.
 
@@ -326,53 +523,65 @@ The full measurement report is in [docs/benchmark.json](docs/benchmark.json).
 No npm dependencies are required.
 
 ```bash
-npm test                      # Node test suite, 20 tests
-python tools/reference_check.py
+npm test                         # Node test suite, 24 tests
+python tools/reference_check.py  # independent synthetic checks
+python tools/verify_real_fragment.py
+npm run test:go                  # Go stream emulator tests
+node tools/stream_demo.mjs       # rebuild examples/stream comparison
 node tools/browser_check.mjs --runs 1
 ```
 
-The Python checker is an independent implementation of the projection, spike,
-navigation and grid rules, not a wrapper around the browser engine. The GitHub
-Actions workflow in `.github/workflows/ci.yml` regenerates the demo, checks
-that the checked-in demo and example exports are unchanged, runs the Python
-reference checker and runs the Node suite.
-
 The browser check starts a temporary static server, drives the real page in
-headless Chrome/Edge, exercises Play demo, measures the rewind, optionally
-writes screenshots, and fails on page console errors or uncaught exceptions.
+headless Chrome/Edge, exercises Play demo, the rewind benchmark, offline
+events/exports, local nav+beams loading, local georeferenced loading, the real
+NOAA tab and screenshots, and fails on page console errors or uncaught
+exceptions.
+
+The GitHub Actions workflow in `.github/workflows/ci.yml` regenerates the
+synthetic demo and checks that checked-in demo and example files are unchanged,
+runs the Python reference check and real-fragment verification, runs Go tests,
+rebuilds the stream comparison, and runs the Node suite.
 
 ## Known limitations
 
-- **Synthetic geometry only.** The demo is explicitly fictional; depths are a
-  formula plus uniform noise, not an acoustic simulation and not survey-grade.
+- **Synthetic geometry for the demo.** The demo is explicitly fictional;
+  depths are a formula plus uniform noise, not an acoustic simulation and not
+  survey-grade.
+- **Real fragment scope.** The real fragment is one small 1988 SeaBeam file
+  from NOAA NCEI B00155. The official survey boundary is not distributed with
+  it, so the app uses a derived rectangular display box; the 50 m cell and
+  20 m spike threshold are display/demo parameters, not NOAA QA criteria.
+- **Raw real data.** NOAA NCEI describes these data as raw and not subjected
+  to its quality-control/quality-assurance procedures. Not for navigation.
 - **Instrument boundary.** Inputs are already computed beam offsets relative
-  to the vessel. Acoustic decoding, motion compensation, sound-velocity
-  profiles, water-level reduction and transducer offsets are out of scope;
-  offsets and attitude in the demo are zero.
-- **One source, one area, one line set.** There is no multi-source merge,
-  multi-area workflow, tide model or fusion of overlapping lines.
+  to the vessel or already georeferenced beam positions. Acoustic decoding,
+  motion compensation, sound-velocity profiles, water-level reduction,
+  transducer offsets and tide correction are out of scope.
 - **Projection approximation.** A spherical azimuthal equidistant projection
-  with local axes aligned to true east/north is used for the small synthetic
-  area. It is not a replacement for a survey-grade ellipsoidal projection and
-  grid-convergence treatment over large areas.
+  with local axes aligned to true east/north is used. It is not a replacement
+  for a survey-grade ellipsoidal projection and grid-convergence treatment
+  over large areas.
 - **Coverage is not accuracy.** Grid fill counts cells with a beam; it says
-  nothing about uncertainty, density standards, soundings adequacy or
-  acceptance criteria.
+  nothing about uncertainty, density standards, sounding adequacy or survey
+  acceptance.
 - **No automatic deletion.** `SUSPECT_DEPTH` and `UNTESTED` are review flags.
   Reviewed mode excludes suspects from the grid and profile aggregation only;
   raw inputs and the raw event list remain available.
 - **NO_NAV is a position state.** It reports missing/uninterpolable position
   and does not diagnose a sensor fault.
+- **XYZ-only fallback.** The shipped real fragment has full MB-System fields.
+  The local importer rejects an XYZ-only file rather than inventing ping/beam
+  identifiers; a map/grid-only XYZ view is not implemented.
 - **Static map fit.** The map fits the survey area north-up and supports
   layers, hover and click selection; interactive pan/zoom is not implemented.
 - **Local browser data only.** Local files stay in the tab's memory and are
-  not persisted. Very large files are limited by browser memory; reloading the
-  page requires the files again. Cache/offline reload service-worker support is
-  not included.
-- **QGIS desktop is a manual check.** The GeoJSON is plain WGS84 and can be
-  opened in QGIS, but no QGIS binary is shipped here.
-- **No streaming emulator.** The next-version ideas (real NOAA fragment, Go
-  stream emulator with two channels) are not part of v0.1.
+  not persisted. Reloading the page requires the files again. Cache/offline
+  reload service-worker support is not included.
+- **Stream emulator is a deterministic local simulation.** It simulates two
+  independent channels and writes reconstructed files; it does not connect to
+  real UDP sockets or an instrument, and it does not retransmit lost packets.
+- **QGIS desktop is a manual check.** No QGIS binary is shipped here. A screen
+  recording is not checked in; the 90-second demo script is documented above.
 
 ## Project layout
 
@@ -386,10 +595,18 @@ js/timeline.js                Canvas UTC timeline and event markers
 js/app.js                     UI wiring, playback, inspector, downloads
 demo/{clean,faulty}/          generated synthetic input files
 demo/truth.json               expected events and acceptance counts
-examples/{clean,faulty}/      checked-in example exports
+real-data/noaa-b00155/        NOAA B00155 source, provenance, checksums, mblist
+examples/{clean,faulty}/      checked-in synthetic example exports
+examples/real/                checked-in real-fragment example exports
+examples/stream/              stream emulator reports and comparison
+stream-emulator/              Go module: cmd/emulator and internal/streamsim
 tools/generate_demo.py        deterministic generator (seed=42)
 tools/reference_check.py      independent Python reference checker
-tools/export_demo.mjs         rebuild example exports
+tools/convert_mblist.py       MB-System mblist TSV -> georeferenced beam CSV
+tools/prepare_real_fragment.py  derived display area/config for real fragment
+tools/verify_real_fragment.py  mblist + NOAA XYZ point verification
+tools/export_demo.mjs         rebuild example exports (including real)
+tools/stream_demo.mjs         run emulator and compare with file replay
 tools/browser_check.mjs       headless browser check/benchmark/screenshots
 tests/core.test.mjs           Node test suite
 docs/                         screenshots and benchmark report
