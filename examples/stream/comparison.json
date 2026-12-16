@@ -14,8 +14,7 @@
         "stream emulator: scenario=ideal seed=42 window=500ms",
         "  input:  nav packets=221, beam pings=1000, beam rows=101000",
         "  nav:    committed=221, lost=0, late-dropped=0",
-        "  beams:  committed=1000 pings/101000 rows, lost=0, late-dropped=0",
-        "  output: C:\\Users\\alasd\\AppData\\Local\\Temp\\rsr-stream-ideal-ZxKAZK\\out"
+        "  beams:  committed=1000 pings/101000 rows, lost=0, late-dropped=0"
       ],
       "receiver_report": "ideal/receiver_report.json",
       "late_messages": "ideal/late_messages.csv",
@@ -99,8 +98,7 @@
         "stream emulator: scenario=degraded seed=2026 window=600ms",
         "  input:  nav packets=213, beam pings=1000, beam rows=99950",
         "  nav:    committed=208, lost=3, late-dropped=2",
-        "  beams:  committed=925 pings/92438 rows, lost=25, late-dropped=50",
-        "  output: C:\\Users\\alasd\\AppData\\Local\\Temp\\rsr-stream-degraded-VLLPHn\\out"
+        "  beams:  committed=925 pings/92438 rows, lost=25, late-dropped=50"
       ],
       "receiver_report": "degraded/receiver_report.json",
       "late_messages": "degraded/late_messages.csv",

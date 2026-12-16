@@ -160,7 +160,9 @@ async function runScenario({ name, dataset, scenario, seed, expectIdentical }) {
       scenario,
       seed,
       command: `go run ./cmd/emulator -input demo/${dataset} -output <tmp> -scenario ${scenario} -seed ${seed}`,
-      emulator_output: commandOutput.split("\n"),
+      emulator_output: commandOutput
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("output:")),
       receiver_report: `${name}/receiver_report.json`,
       late_messages: `${name}/late_messages.csv`,
       byte_identical_inputs: byteIdentical,
