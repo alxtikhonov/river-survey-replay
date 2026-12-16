@@ -22,11 +22,11 @@
           <div class="segmented" id="dataset-switch" role="group" aria-label="Demo dataset">
             <button type="button" data-dataset="faulty" class="active" aria-pressed="true">Demo · Faulty</button>
             <button type="button" data-dataset="clean" aria-pressed="false">Demo · Clean</button>
-            <button type="button" data-dataset="real" aria-pressed="false">Real · NOAA B00155</button>
           </div>
           <button type="button" id="open-local" class="btn ghost">Load local files</button>
         </div>
         <div class="top-right">
+          <button type="button" id="open-qa" class="btn small">QA details</button>
           <span id="dataset-badge" class="badge synthetic">SYNTHETIC DEMO DATA</span>
         </div>
       </header>
@@ -38,17 +38,32 @@
               <h2>Survey map</h2>
               <p id="map-subtitle" class="sub">Loading…</p>
             </div>
-            <div class="segmented" id="layer-switch" role="group" aria-label="Map layer">
-              <button type="button" data-layer="depth" class="active" aria-pressed="true">Depth</button>
-              <button type="button" data-layer="count" aria-pressed="false">Count</button>
-              <button type="button" data-layer="gaps" aria-pressed="false">Gaps</button>
+            <div class="map-controls">
+              <div class="segmented" id="view-switch" role="group" aria-label="View mode">
+                <button type="button" data-view="2d" class="active" aria-pressed="true">2D</button>
+                <button type="button" data-view="3d" aria-pressed="false">3D</button>
+              </div>
+              <div class="segmented" id="layer-switch" role="group" aria-label="Map layer">
+                <button type="button" data-layer="depth" class="active" aria-pressed="true">Depth</button>
+                <button type="button" data-layer="count" aria-pressed="false">Count</button>
+                <button type="button" data-layer="density" aria-pressed="false">Density</button>
+                <button type="button" data-layer="gaps" aria-pressed="false">Gaps</button>
+                <button type="button" data-layer="overlap" aria-pressed="false">Overlap</button>
+              </div>
             </div>
           </div>
           <div class="canvas-wrap map-wrap" id="map-wrap">
             <canvas id="map" aria-label="Survey map"></canvas>
+            <canvas id="terrain3d" class="hidden" aria-label="3D bathymetry view"></canvas>
+            <div id="terrain3d-controls" class="terrain3d-controls hidden">
+              <label for="z-exag">Z × <span id="z-exag-value">10</span></label>
+              <input type="range" id="z-exag" min="1" max="60" step="1" value="10" />
+              <button type="button" id="reset-3d" class="btn small">Reset view</button>
+            </div>
             <div id="map-tooltip" class="map-tooltip"></div>
             <div class="map-watermark" id="map-watermark">Synthetic · fictional survey</div>
           </div>
+          <div id="overlap-note" class="overlap-note hidden"></div>
           <div class="map-legend" id="map-legend"></div>
         </section>
 
@@ -143,7 +158,9 @@
             <span class="label">Export</span>
             <button type="button" id="download-events" class="btn small">events.csv</button>
             <button type="button" id="download-gaps" class="btn small">gaps.geojson</button>
+            <button type="button" id="download-geotiff" class="btn small">geotiff</button>
             <button type="button" id="download-summary" class="btn small">summary.json</button>
+            <button type="button" id="download-qa" class="btn small">QA report</button>
           </div>
         </div>
         <div class="timeline-wrap" id="timeline-wrap">
@@ -210,6 +227,24 @@
           <button type="submit" id="local-load" class="btn primary">Process files</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="qa-dialog" class="dialog qa-dialog">
+      <div class="qa-dialog-body">
+        <div class="dialog-head">
+          <h2>Survey QA details</h2>
+          <button type="button" id="qa-close" class="btn icon" aria-label="Close">✕</button>
+        </div>
+        <div class="segmented import-tabs" id="qa-tabs" role="group" aria-label="QA section">
+          <button type="button" data-qa="beams" class="active" aria-pressed="true">Beam statistics</button>
+          <button type="button" data-qa="overlap" aria-pressed="false">Overlap comparison</button>
+          <button type="button" data-qa="density" aria-pressed="false">Measurement density</button>
+        </div>
+        <div id="qa-content" class="qa-content"></div>
+        <div class="dialog-actions">
+          <button type="button" id="qa-download" class="btn primary">Download QA report</button>
+        </div>
+      </div>
     </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>

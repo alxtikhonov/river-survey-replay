@@ -61,6 +61,16 @@ function niceScaleLength(scale) {
   return best;
 }
 
+function interpolateDiverging(t) {
+  const clamped = Math.max(-1, Math.min(1, t));
+  if (clamped < 0) {
+    const f = -clamped;
+    return `rgb(${Math.round(230 + (56 - 230) * f)},${Math.round(240 + (189 - 240) * f)},${Math.round(248 + (248 - 248) * f)})`;
+  }
+  const f = clamped;
+  return `rgb(${Math.round(230 + (255 - 230) * f)},${Math.round(240 + (92 - 240) * f)},${Math.round(248 + (108 - 248) * f)})`;
+}
+
 function roundedRect(ctx, x, y, w, h, r) {
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -302,6 +312,9 @@ export class MapView {
       mode === "reviewed" ? grid.finalCountsRev : grid.finalCountsRaw;
     const depthRange = Math.max(1e-6, grid.depthMax - grid.depthMin);
     const countMax = Math.max(1, grid.countMax);
+    const densityMax = countMax / Math.max(1e-12, grid.cellM * grid.cellM) * 100;
+    const overlap = data.overlaps ? data.overlaps[mode] : null;
+    const overlapMax = Math.max(1e-9, overlap ? overlap.maxAbsDiff : 1);
     const gapCells = [];
 
     for (let row = 0; row < grid.rows; row++) {
@@ -312,7 +325,15 @@ export class MapView {
         const size = Math.max(0.8, rect.size + 0.35);
         const count = state ? state.counts[id] : 0;
         const finalCount = finalCounts[id];
-        if (layer === "gaps") {
+        if (layer === "overlap") {
+          const diff = overlap && overlap.cellDiff ? overlap.cellDiff[id] : NaN;
+          if (Number.isFinite(diff)) {
+            ctx.fillStyle = interpolateDiverging(diff / overlapMax);
+          } else {
+            ctx.fillStyle = "#0c1926";
+          }
+          ctx.fillRect(rect.x, rect.y, size, size);
+        } else if (layer === "gaps") {
           if (count > 0) {
             ctx.fillStyle = this.mode === "reviewed" ? "#122333" : "#122131";
             ctx.fillRect(rect.x, rect.y, size, size);
@@ -333,6 +354,11 @@ export class MapView {
             const value = state.medians[id];
             const t = (value - grid.depthMin) / depthRange;
             ctx.fillStyle = interpolateStops(DEPTH_STOPS, t);
+          } else if (layer === "density") {
+            const density =
+              (count / Math.max(1e-12, grid.cellM * grid.cellM)) * 100;
+            const t = Math.log1p(density) / Math.log1p(Math.max(1e-9, densityMax));
+            ctx.fillStyle = interpolateStops(COUNT_STOPS, t);
           } else {
             const t = Math.log1p(count) / Math.log1p(countMax);
             ctx.fillStyle = interpolateStops(COUNT_STOPS, t);
@@ -759,13 +785,33 @@ export class MapView {
         const count = this.state.counts[id];
         const finalCount =
           this.mode === "reviewed" ? grid.finalCountsRev[id] : grid.finalCountsRaw[id];
+        if (this.layer === "overlap") {
+          const overlap = data.overlaps ? data.overlaps[this.mode] : null;
+          const diff = overlap && overlap.cellDiff ? overlap.cellDiff[id] : NaN;
+          if (Number.isFinite(diff)) {
+            this.setTooltip(`Overlap depth difference (B − A): ${diff.toFixed(3)} m`, x, y);
+          } else {
+            this.setTooltip(`No overlap · row ${row}, col ${col}`, x, y);
+          }
+          return;
+        }
         if (count > 0) {
           const median = this.state.medians[id];
-          this.setTooltip(
-            `Cell row ${row}, col ${col} · ${count} beam${count === 1 ? "" : "s"} · median ${median.toFixed(2)} m`,
-            x,
-            y
-          );
+          if (this.layer === "density") {
+            const density =
+              (count / Math.max(1e-12, grid.cellM * grid.cellM)) * 100;
+            this.setTooltip(
+              `Cell row ${row}, col ${col} · ${count} beams · ${density.toFixed(2)} beams/100 m²`,
+              x,
+              y
+            );
+          } else {
+            this.setTooltip(
+              `Cell row ${row}, col ${col} · ${count} beam${count === 1 ? "" : "s"} · median ${median.toFixed(2)} m`,
+              x,
+              y
+            );
+          }
         } else if (finalCount === 0) {
           this.setTooltip(`Final gap · row ${row}, col ${col}`, x, y);
         } else {

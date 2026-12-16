@@ -10,15 +10,19 @@ import {
   buildEventsCsv,
   buildGapsGeoJsonText,
   buildSummaryText,
+  buildDepthGeoTiff,
+  buildSurveyQaReport,
 } from "./core.js";
 import { MapView } from "./map.js";
 import { ProfileView } from "./profile.js";
 import { TimelineView } from "./timeline.js";
+import { Terrain3DView } from "./terrain3d.js";
 
 const $ = (id) => document.getElementById(id);
 
 const mapView = new MapView($("map"), $("map-tooltip"));
 const profileView = new ProfileView($("profile"));
+const terrainView = new Terrain3DView($("terrain3d"));
 const timelineView = new TimelineView($("timeline"), {
   onSeek: (ms) => handleTimelineSeek(ms),
   onEventClick: (evt) => {
@@ -51,13 +55,16 @@ let sourceLines = { nav: [], beams: [], area: [], config: [] };
 let loadToken = 0;
 let toastTimer = 0;
 let importMode = "survey";
+let viewMode = "2d";
+let qaTab = "beams";
 
 const demoPromises = {
   faulty: fetchDemoFiles("faulty"),
   clean: fetchDemoFiles("clean"),
-  real: fetchRealFiles(),
+  realCatalog: fetchRealCatalog(),
 };
-const demoCache = { faulty: null, clean: null, real: null };
+const demoCache = { faulty: null, clean: null };
+const realCatalog = new Map();
 
 let resolveReady;
 let rejectReady;
@@ -118,28 +125,42 @@ async function fetchDemoFiles(dataset) {
   return Object.fromEntries(entries);
 }
 
-async function fetchRealFiles() {
-  const base = "./real-data/noaa-b00155/";
-  const load = async (fileName, mime) => {
-    const url = `${base}${fileName}`;
-    const response = await fetch(url, { cache: "force-cache" });
-    if (!response.ok) throw new Error(`Could not load ${url} (HTTP ${response.status}).`);
-    return response.text();
-  };
-  const [beamsText, areaText, configText, provenanceText] = await Promise.all([
-    load("88219-0730_beams.csv"),
-    load("area.geojson"),
-    load("config.json"),
-    load("provenance.json"),
-  ]);
-  return {
-    files: {
-      beams: { name: "88219-0730_beams.csv", text: beamsText },
-      area: { name: "area.geojson", text: areaText },
-      config: { name: "config.json", text: configText },
-    },
-    provenance: JSON.parse(provenanceText),
-  };
+async function fetchRealCatalog() {
+  const manifestResponse = await fetch("./real-data/manifest.json", { cache: "force-cache" });
+  if (!manifestResponse.ok) {
+    throw new Error(`Could not load real-data manifest (HTTP ${manifestResponse.status}).`);
+  }
+  const manifest = await manifestResponse.json();
+  const entries = await Promise.all(
+    (manifest.datasets || []).map(async (entry) => {
+      const base = `./real-data/${entry.directory}/`;
+      const load = async (fileName) => {
+        const url = `${base}${fileName}`;
+        const response = await fetch(url, { cache: "force-cache" });
+        if (!response.ok) throw new Error(`Could not load ${url} (HTTP ${response.status}).`);
+        return response.text();
+      };
+      const [beamsText, areaText, configText, provenanceText] = await Promise.all([
+        load(entry.beams),
+        load(entry.area),
+        load(entry.config),
+        load(entry.provenance),
+      ]);
+      const key = `real:${entry.id}`;
+      return {
+        key,
+        label: entry.label,
+        directory: entry.directory,
+        files: {
+          beams: { name: entry.beams, text: beamsText },
+          area: { name: entry.area, text: areaText },
+          config: { name: entry.config, text: configText },
+        },
+        provenance: JSON.parse(provenanceText),
+      };
+    })
+  );
+  return entries;
 }
 
 function splitSource(text) {
@@ -231,12 +252,20 @@ function applyResult(result, files, options) {
   timelineView.setData(data);
   timelineView.setRange(timeStart, timeEnd);
   timelineView.setActiveEvent(null);
+  terrainView.data = data;
+  terrainView.state = state;
+  terrainView.mode = mode;
+  terrainView.exaggeration = terrainView.autoExaggeration(data);
+  $("z-exag").value = String(terrainView.exaggeration);
+  $("z-exag-value").textContent = String(terrainView.exaggeration);
+  applyViewModeUI();
 
   updateDatasetUI(options);
   renderIssueList();
   renderJournal();
   syncControls();
   renderEverything();
+  if ($("qa-dialog").open) renderQaDialog();
 }
 
 /* ------------------------------------------------------------------ */
@@ -271,16 +300,23 @@ function seekTo(timeMs, options = {}) {
 
 function renderFrame() {
   if (!data) return;
-  mapView.update({
-    state,
-    mode,
-    layer,
-    currentTimeMs,
-    pingIndex: currentPing,
-    selectedBeam,
-    activeEvent,
-  });
-  mapView.render();
+  if (viewMode === "3d") {
+    terrainView.data = data;
+    terrainView.state = state;
+    terrainView.mode = mode;
+    terrainView.render();
+  } else {
+    mapView.update({
+      state,
+      mode,
+      layer,
+      currentTimeMs,
+      pingIndex: currentPing,
+      selectedBeam,
+      activeEvent,
+    });
+    mapView.render();
+  }
   timelineView.setTime(currentTimeMs);
   timelineView.setActiveEvent(activeEvent ? activeEvent.id : null);
   timelineView.render();
@@ -451,16 +487,44 @@ function setMode(nextMode) {
   const ping = currentPing;
   state.setMode(mode);
   if (state.pingIndex !== ping) state.rebuild(ping);
+  terrainView.mode = mode;
+  if ($("qa-dialog").open) renderQaDialog();
   renderEverything();
 }
 
 function setLayer(nextLayer) {
-  layer = ["depth", "count", "gaps"].includes(nextLayer) ? nextLayer : "depth";
+  layer = ["depth", "count", "density", "gaps", "overlap"].includes(nextLayer)
+    ? nextLayer
+    : "depth";
+  if (viewMode !== "2d") {
+    viewMode = "2d";
+    applyViewModeUI();
+  }
   syncControls();
   if (!data) return;
   mapView.update({ layer });
   updateLegend();
   renderFrame();
+}
+
+function applyViewModeUI() {
+  const is3d = viewMode === "3d";
+  $("map").classList.toggle("hidden", is3d);
+  $("terrain3d").classList.toggle("hidden", !is3d);
+  $("terrain3d-controls").classList.toggle("hidden", !is3d);
+  $("map-tooltip").classList.remove("visible");
+  if (is3d) $("overlap-note").classList.add("hidden");
+  document.querySelectorAll("#view-switch button").forEach((button) => {
+    const active = button.dataset.view === viewMode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function setViewMode(nextMode) {
+  viewMode = nextMode === "3d" ? "3d" : "2d";
+  applyViewModeUI();
+  if (data) renderEverything();
 }
 
 function setSpeed(nextSpeed) {
@@ -563,8 +627,11 @@ function renderBeamInspector(beamIndex) {
   const untested = (flags & FLAGS.UNTESTED) !== 0;
   const noNav = (flags & FLAGS.NO_NAV) !== 0;
   const median = beams.localMedian[beamIndex];
+  const expected = beams.expectedM ? beams.expectedM[beamIndex] : NaN;
+  const slope = beams.slopeM ? beams.slopeM[beamIndex] : NaN;
   const deviation = beams.deviation[beamIndex];
   const hasMedian = Number.isFinite(median);
+  const hasExpected = Number.isFinite(expected);
   const status = data.pings.navStatus[p];
   const file = data.files.beams;
   const line = beams.sourceLine[beamIndex];
@@ -582,7 +649,8 @@ function renderBeamInspector(beamIndex) {
   if (suspect) {
     reasonClass = "danger";
     reasons.push(
-      `SUSPECT_DEPTH: |depth − local median| = ${Math.abs(deviation).toFixed(3)} m > spike threshold ${data.config.spike_m.toFixed(3)} m. ` +
+      `SUSPECT_DEPTH: |depth − slope-aware prediction| = ${Math.abs(deviation).toFixed(3)} m > spike threshold ${data.config.spike_m.toFixed(3)} m` +
+        (Number.isFinite(slope) ? ` (local slope ${signed(slope, 4)} m/m). ` : ". ") +
         (mode === "reviewed"
           ? "Excluded from the Reviewed grid and reviewed profile aggregation."
           : "Included in Raw; flagged for manual review, not automatically deleted.")
@@ -591,7 +659,7 @@ function renderBeamInspector(beamIndex) {
   if (untested) {
     if (reasonClass === "ok") reasonClass = "warn";
     reasons.push(
-      "UNTESTED: fewer than two directly adjacent beams are present (minimum three values including the beam), so the local median could not be verified. Not automatically removed."
+      "UNTESTED: fewer than two directly adjacent beams are present (minimum three values including the beam), so the local trend and median could not be verified. Not automatically removed."
     );
   }
   if (noNav) {
@@ -602,7 +670,7 @@ function renderBeamInspector(beamIndex) {
   }
   if (reasons.length === 0) {
     reasons.push(
-      "OK: depth is within the spike threshold against the local median of directly adjacent beams."
+      "OK: depth is within the spike threshold against the slope-aware prediction from directly adjacent beams."
     );
   }
   const e = beams.E[beamIndex];
@@ -616,7 +684,9 @@ function renderBeamInspector(beamIndex) {
     <dl class="kv">
       <dt>Depth</dt><dd>${beams.depthM[beamIndex].toFixed(3)} m</dd>
       <dt>Local median</dt><dd>${hasMedian ? `${median.toFixed(3)} m` : "— (insufficient neighbours)"}</dd>
-      <dt>Deviation</dt><dd>${hasMedian ? `${signed(deviation, 3)} m` : "—"}</dd>
+      <dt>Slope prediction</dt><dd>${hasExpected ? `${expected.toFixed(3)} m` : "—"}</dd>
+      <dt>Local slope</dt><dd>${Number.isFinite(slope) ? `${signed(slope, 4)} m/m` : "—"}</dd>
+      <dt>Deviation</dt><dd>${hasExpected ? `${signed(deviation, 3)} m` : "—"}</dd>
       <dt>Spike threshold</dt><dd>${data.config.spike_m.toFixed(3)} m</dd>
       <dt>Across / along</dt><dd>${beams.acrossM[beamIndex].toFixed(1)} m / ${beams.alongM[beamIndex].toFixed(1)} m</dd>
       <dt>Local coordinates</dt><dd>${localText}</dd>
@@ -759,10 +829,138 @@ function renderJournal() {
   $("journal-list").innerHTML = parts.join("");
 }
 
+function renderQaDialog() {
+  if (!data) return;
+  document.querySelectorAll("#qa-tabs button").forEach((button) => {
+    const active = button.dataset.qa === qaTab;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  const content = $("qa-content");
+  if (qaTab === "beams") {
+    const stats = data.beamStats || [];
+    if (stats.length === 0) {
+      content.innerHTML = `<div class="qa-note">No beam statistics available for this dataset.</div>`;
+      return;
+    }
+    const rows = stats
+      .map(
+        (item) => `
+        <tr class="${item.suspect > 0 ? "suspect-row" : ""}">
+          <td>${item.beamId}</td>
+          <td>${item.total.toLocaleString("en-US")}</td>
+          <td>${item.tested.toLocaleString("en-US")}</td>
+          <td>${item.suspect.toLocaleString("en-US")}</td>
+          <td>${item.untested.toLocaleString("en-US")}</td>
+          <td>${item.suspectPct.toFixed(2)}%</td>
+          <td>${item.meanAbsDeviation.toFixed(3)}</td>
+          <td>${item.rmsDeviation.toFixed(3)}</td>
+          <td>${item.maxAbsDeviation.toFixed(3)}</td>
+        </tr>`
+      )
+      .join("");
+    content.innerHTML = `
+      <div class="qa-note">Per-beam statistics across the whole route. Δ is depth minus the slope-aware predicted depth; UNTESTED beams are excluded from deviation statistics.</div>
+      <table class="qa-table">
+        <thead><tr>
+          <th>Beam</th><th>Total</th><th>Tested</th><th>SUSPECT_DEPTH</th><th>UNTESTED</th>
+          <th>Suspect %</th><th>Mean abs Δ (m)</th><th>RMS Δ (m)</th><th>Max abs Δ (m)</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+    return;
+  }
+  if (qaTab === "overlap") {
+    const analysis = data.overlaps ? data.overlaps[mode] : null;
+    if (!analysis || analysis.pairs.length === 0) {
+      content.innerHTML = `<div class="qa-note">No overlapping survey line pairs were found in this dataset (${mode === "reviewed" ? "Reviewed" : "Raw"} mode).</div>`;
+      return;
+    }
+    const rows = analysis.pairs
+      .map(
+        (pair) => `
+        <tr>
+          <td>${esc(pair.lineA)}</td>
+          <td>${esc(pair.lineB)}</td>
+          <td>${pair.sharedCells.toLocaleString("en-US")}</td>
+          <td>${pair.meanDiff.toFixed(3)}</td>
+          <td>${pair.medianDiff.toFixed(3)}</td>
+          <td>${pair.rmsDiff.toFixed(3)}</td>
+          <td>${pair.maxAbsDiff.toFixed(3)}</td>
+          <td>${(pair.withinToleranceFraction * 100).toFixed(2)}%</td>
+        </tr>`
+      )
+      .join("");
+    content.innerHTML = `
+      <div class="qa-note">${mode === "reviewed" ? "Reviewed" : "Raw"} grid; tolerance ±${analysis.tolerance} m. Difference is line B minus line A on shared cells.</div>
+      <table class="qa-table">
+        <thead><tr>
+          <th>Line A</th><th>Line B</th><th>Shared cells</th><th>Mean Δ (m)</th><th>Median Δ (m)</th>
+          <th>RMS Δ (m)</th><th>Max abs Δ (m)</th><th>Within tolerance</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+    return;
+  }
+  const grid = data.grid;
+  const area = grid.cellM * grid.cellM;
+  let sumRawCounts = 0;
+  let filledRaw = 0;
+  for (let i = 0; i < grid.cellCount; i++) {
+    if (grid.finalCountsRaw[i] > 0) {
+      filledRaw++;
+      sumRawCounts += grid.finalCountsRaw[i];
+    }
+  }
+  const maxDensity = (grid.countMax / Math.max(1e-12, area)) * 100;
+  const meanDensity = filledRaw > 0 ? (sumRawCounts / filledRaw / Math.max(1e-12, area)) * 100 : 0;
+  content.innerHTML = `
+    <div class="qa-cards">
+      <div class="qa-card"><span class="label">Grid</span><strong>${grid.cols} × ${grid.rows}</strong></div>
+      <div class="qa-card"><span class="label">Cell size</span><strong>${grid.cellM} m</strong></div>
+      <div class="qa-card"><span class="label">Cell area</span><strong>${area.toFixed(1)} m²</strong></div>
+      <div class="qa-card"><span class="label">Filled cells (Raw)</span><strong>${filledRaw.toLocaleString("en-US")}</strong></div>
+      <div class="qa-card"><span class="label">Max beams / cell</span><strong>${grid.countMax.toLocaleString("en-US")}</strong></div>
+      <div class="qa-card"><span class="label">Max density</span><strong>${maxDensity.toFixed(2)} /100 m²</strong></div>
+      <div class="qa-card"><span class="label">Mean density in filled cells</span><strong>${meanDensity.toFixed(2)} /100 m²</strong></div>
+      <div class="qa-card"><span class="label">Coverage Raw / Reviewed</span><strong>${(data.counts.rawCoverage * 100).toFixed(1)}% / ${(data.counts.reviewedCoverage * 100).toFixed(1)}%</strong></div>
+    </div>`;
+}
+
 function updateLegend() {
   if (!data) return;
   const grid = data.grid;
   const items = [];
+  const overlapNote = $("overlap-note");
+  if (viewMode === "3d") {
+    items.push(
+      `<span class="legend-item"><i class="swatch depth"></i>3D bathymetry surface · ${grid.depthMin.toFixed(2)}–${grid.depthMax.toFixed(2)} m</span>`,
+      `<span class="legend-item">Drag to orbit · wheel to zoom · double-click to reset</span>`,
+      `<span class="legend-item">Vertical exaggeration ×${terrainView.exaggeration}</span>`,
+      `<span class="legend-item">${mode === "reviewed" ? "Reviewed" : "Raw"} grid · ${grid.cellM} m cells</span>`
+    );
+    $("map-legend").innerHTML = items.join("");
+    overlapNote.classList.add("hidden");
+    return;
+  }
+  if (layer === "overlap") {
+    overlapNote.classList.remove("hidden");
+    const analysis = data.overlaps ? data.overlaps[mode] : null;
+    if (!analysis || analysis.pairs.length === 0) {
+      overlapNote.textContent = "Overlap comparison: no overlapping survey lines in this dataset.";
+    } else {
+      overlapNote.textContent =
+        `Overlap comparison · ${mode === "reviewed" ? "Reviewed" : "Raw"} · tolerance ±${analysis.tolerance} m — ` +
+        analysis.pairs
+          .map(
+            (pair) =>
+              `Lines ${pair.lineA} ↔ ${pair.lineB}: ${pair.sharedCells.toLocaleString("en-US")} shared cells, median Δ ${pair.medianDiff.toFixed(3)} m, RMS ${pair.rmsDiff.toFixed(3)} m, max |Δ| ${pair.maxAbsDiff.toFixed(3)} m, ${(pair.withinToleranceFraction * 100).toFixed(1)}% within tolerance`
+          )
+          .join(" · ");
+    }
+  } else {
+    overlapNote.classList.add("hidden");
+  }
   if (layer === "gaps") {
     items.push(
       `<span class="legend-item"><i class="swatch pending"></i>Not yet surveyed</span>`,
@@ -773,14 +971,30 @@ function updateLegend() {
     items.push(
       `<span class="legend-item"><i class="swatch count"></i>Beams per cell (log scale, max ${grid.countMax})</span>`
     );
+  } else if (layer === "density") {
+    const maxDensity =
+      (grid.countMax / Math.max(1e-12, grid.cellM * grid.cellM)) * 100;
+    items.push(
+      `<span class="legend-item"><i class="swatch count"></i>Measurement density, beams / 100 m² (log scale, max ${maxDensity.toFixed(2)})</span>`
+    );
+  } else if (layer === "overlap") {
+    const maxDiff = data.overlaps && data.overlaps[mode] ? data.overlaps[mode].maxAbsDiff : 0;
+    items.push(
+      `<span class="legend-item"><i class="swatch overlap"></i>Depth difference B − A (m), scale ±${maxDiff.toFixed(3)}</span>`,
+      `<span class="legend-item">Only shared cells of overlapping lines</span>`
+    );
   } else {
     items.push(
       `<span class="legend-item"><i class="swatch depth"></i>Median depth ${grid.depthMin.toFixed(2)}–${grid.depthMax.toFixed(2)} m</span>`
     );
   }
+  if (layer !== "overlap") {
+    items.push(
+      `<span class="legend-item"><i class="swatch pending"></i>Not yet surveyed</span>`,
+      `<span class="legend-item"><i class="swatch gap"></i>Final empty cell</span>`
+    );
+  }
   items.push(
-    `<span class="legend-item"><i class="swatch pending"></i>Not yet surveyed</span>`,
-    `<span class="legend-item"><i class="swatch gap"></i>Final empty cell</span>`,
     `<span class="legend-item"><i class="swatch boundary"></i>${data.kind === "georef" ? "Display area" : "Planned area"}</span>`
   );
   if (data.kind !== "georef") {
@@ -800,18 +1014,19 @@ function updateLegend() {
 function updateDatasetUI(options) {
   const badge = $("dataset-badge");
   const isDemo = options.dataset === "faulty" || options.dataset === "clean";
-  const isReal = options.dataset === "real";
+  const isReal = options.isReal === true;
   if (isDemo) {
     badge.textContent = "SYNTHETIC DEMO DATA";
     badge.className = "badge synthetic";
     badge.title = "Fictional synthetic geometry generated with seed 42.";
     $("map-watermark").textContent = "Synthetic · fictional survey";
   } else if (isReal) {
-    badge.textContent = "REAL NOAA FRAGMENT · B00155";
+    const cruise = options.provenance?.cruise_id || "NOAA";
+    const platform = options.provenance?.platform || "R/V Surveyor";
+    badge.textContent = `REAL NOAA FRAGMENT · ${cruise}`;
     badge.className = "badge real";
-    badge.title =
-      "NOAA NCEI Multibeam Collection B00155, Surveyor 1988, file 88219-0730; see real-data/noaa-b00155/README.md.";
-    $("map-watermark").textContent = "NOAA NCEI B00155 · Surveyor 1988 · real fragment";
+    badge.title = options.provenance?.citation || "NOAA NCEI public multibeam fragment.";
+    $("map-watermark").textContent = `NOAA NCEI ${cruise} · ${platform} · real fragment`;
   } else {
     badge.textContent = "LOCAL FILES · BROWSER ONLY";
     badge.className = "badge local";
@@ -854,7 +1069,14 @@ function syncControls() {
     $(id).disabled = !data;
   }
   $("next-issue").disabled = !data || data.events.length === 0;
-  for (const id of ["download-events", "download-gaps", "download-summary"]) {
+  for (const id of [
+    "download-events",
+    "download-gaps",
+    "download-geotiff",
+    "download-summary",
+    "download-qa",
+    "open-qa",
+  ]) {
     $(id).disabled = !data;
   }
 }
@@ -864,9 +1086,23 @@ function syncControls() {
 /* ------------------------------------------------------------------ */
 
 async function loadDemoDataset(dataset) {
+  if (dataset.startsWith("real:")) {
+    const entry = realCatalog.get(dataset);
+    if (!entry) return;
+    if (data && data.dataset === dataset) return;
+    await loadFiles(entry.files, {
+      synthetic: false,
+      dataset,
+      label: entry.label,
+      kind: "georef",
+      provenance: entry.provenance,
+      isReal: true,
+    });
+    return;
+  }
   if (!demoCache[dataset]) {
     try {
-      const labels = { faulty: "Demo · Faulty", clean: "Demo · Clean", real: "Real · NOAA B00155" };
+      const labels = { faulty: "Demo · Faulty", clean: "Demo · Clean" };
       showLoading(`Loading ${labels[dataset] || dataset}…`);
       demoCache[dataset] = await demoPromises[dataset];
     } catch (error) {
@@ -877,17 +1113,6 @@ async function loadDemoDataset(dataset) {
   }
   if (data && data.dataset === dataset) {
     hideLoading();
-    return;
-  }
-  if (dataset === "real") {
-    const entry = demoCache.real;
-    await loadFiles(entry.files, {
-      synthetic: false,
-      dataset: "real",
-      label: "Real · NOAA B00155",
-      kind: "georef",
-      provenance: entry.provenance,
-    });
     return;
   }
   await loadFiles(demoCache[dataset], {
@@ -917,6 +1142,8 @@ async function handlePlayDemo() {
   }
   mode = "raw";
   layer = "depth";
+  viewMode = "2d";
+  applyViewModeUI();
   state.setMode("raw");
   if (state.pingIndex !== currentPing) state.rebuild(currentPing);
   if (currentPing !== findPingIndex(data.pings.timeMs, timeStart)) {
@@ -960,6 +1187,25 @@ function exportGaps() {
 function exportSummary() {
   if (!data) return;
   downloadText("summary.json", buildSummaryText(data), "application/json;charset=utf-8");
+}
+
+function exportGeoTiff() {
+  if (!data) return;
+  const bytes = buildDepthGeoTiff(data, mode);
+  downloadText(
+    `bathymetry_${mode}.tif`,
+    new Blob([bytes], { type: "image/tiff" }),
+    "image/tiff"
+  );
+}
+
+function exportQaReport() {
+  if (!data) return;
+  downloadText(
+    "survey-qa-report.md",
+    buildSurveyQaReport(data, mode),
+    "text/markdown;charset=utf-8"
+  );
 }
 
 async function handleLocalSubmit(event) {
@@ -1117,6 +1363,7 @@ window.__riverReplay = {
   nextIssue: () => nextIssue(),
   setMode: (nextMode) => setMode(nextMode),
   setLayer: (nextLayer) => setLayer(nextLayer),
+  setViewMode: (nextMode) => setViewMode(nextMode),
   setSpeed: (nextSpeed) => setSpeed(nextSpeed),
   playDemo: () => handlePlayDemo(),
   togglePlayback: () => togglePlayback(),
@@ -1131,6 +1378,7 @@ window.__riverReplay = {
     dataset: data?.dataset ?? null,
     mode,
     layer,
+    viewMode,
     currentTimeMs,
     currentPing,
     selectedBeam,
@@ -1145,6 +1393,8 @@ window.__riverReplay = {
   exportEvents: () => exportEvents(),
   exportGaps: () => exportGaps(),
   exportSummary: () => exportSummary(),
+  exportGeoTiff: () => exportGeoTiff(),
+  exportQaReport: () => exportQaReport(),
 };
 
 /* ------------------------------------------------------------------ */
@@ -1163,6 +1413,32 @@ function wireEvents() {
     const button = event.target.closest("button[data-layer]");
     if (!button) return;
     setLayer(button.dataset.layer);
+  });
+
+  $("view-switch").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-view]");
+    if (!button) return;
+    setViewMode(button.dataset.view);
+  });
+  $("z-exag").addEventListener("input", (event) => {
+    terrainView.exaggeration = Math.max(1, Number(event.target.value) || 1);
+    $("z-exag-value").textContent = String(terrainView.exaggeration);
+    if (viewMode === "3d" && data) {
+      terrainView.render();
+      updateLegend();
+    }
+  });
+  $("reset-3d").addEventListener("click", () => {
+    terrainView.yaw = (-35 * Math.PI) / 180;
+    terrainView.elevation = (35 * Math.PI) / 180;
+    terrainView.zoom = 1;
+    terrainView.exaggeration = terrainView.autoExaggeration(data);
+    $("z-exag").value = String(terrainView.exaggeration);
+    $("z-exag-value").textContent = String(terrainView.exaggeration);
+    if (viewMode === "3d" && data) {
+      terrainView.render();
+      updateLegend();
+    }
   });
 
   $("mode-switch").addEventListener("click", (event) => {
@@ -1202,6 +1478,24 @@ function wireEvents() {
   $("download-events").addEventListener("click", () => exportEvents());
   $("download-gaps").addEventListener("click", () => exportGaps());
   $("download-summary").addEventListener("click", () => exportSummary());
+  $("download-geotiff").addEventListener("click", () => exportGeoTiff());
+  $("download-qa").addEventListener("click", () => exportQaReport());
+
+  const qaDialog = $("qa-dialog");
+  $("open-qa").addEventListener("click", () => {
+    if (!data) return;
+    renderQaDialog();
+    if (typeof qaDialog.showModal === "function") qaDialog.showModal();
+    else qaDialog.setAttribute("open", "");
+  });
+  $("qa-close").addEventListener("click", () => qaDialog.close());
+  $("qa-tabs").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-qa]");
+    if (!button) return;
+    qaTab = button.dataset.qa;
+    renderQaDialog();
+  });
+  $("qa-download").addEventListener("click", () => exportQaReport());
 
   const dialog = $("local-dialog");
   $("import-mode").addEventListener("click", (event) => {
@@ -1233,6 +1527,7 @@ function wireEvents() {
       mapView.resize();
       profileView.resize();
       timelineView.resize();
+      terrainView.resize();
       if (data) renderEverything();
       else {
         mapView.render();
@@ -1265,16 +1560,25 @@ async function boot() {
   mapView.resize();
   profileView.resize();
   timelineView.resize();
+  terrainView.resize();
   showLoading("Loading synthetic demo…");
   try {
-    const [faultyFiles, cleanFiles, realEntry] = await Promise.all([
+    const [faultyFiles, cleanFiles, realEntries] = await Promise.all([
       demoPromises.faulty,
       demoPromises.clean,
-      demoPromises.real,
+      demoPromises.realCatalog,
     ]);
     demoCache.faulty = faultyFiles;
     demoCache.clean = cleanFiles;
-    demoCache.real = realEntry;
+    for (const entry of realEntries) {
+      realCatalog.set(entry.key, entry);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.dataset = entry.key;
+      button.textContent = entry.label;
+      button.setAttribute("aria-pressed", "false");
+      $("dataset-switch").appendChild(button);
+    }
     $("loading-title").textContent = "Processing Demo · Faulty…";
     await loadFiles(faultyFiles, {
       synthetic: true,
