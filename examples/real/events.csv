@@ -1,0 +1,3 @@
+type,start_utc,end_utc,line_id,ping_id,beam_id,value,threshold,unit,file,line,start_file,start_line,end_file,end_line,affected_pings,details
+SUSPECT_DEPTH,1988-08-06T08:14:15.000Z,1988-08-06T08:14:15.000Z,B00155-88219-0730,166,3,25,20,m,88219-0730_beams.csv,2382,88219-0730_beams.csv,2382,88219-0730_beams.csv,2382,,"{""depth_m"":1152,""local_median_m"":1127,""signed_deviation_m"":25,""across_m"":-327,""along_m"":0}"
+SUSPECT_DEPTH,1988-08-06T08:30:18.000Z,1988-08-06T08:30:18.000Z,B00155-88219-0730,477,2,22.5,20,m,88219-0730_beams.csv,6778,88219-0730_beams.csv,6778,88219-0730_beams.csv,6778,,"{""depth_m"":1496,""local_median_m"":1518.5,""signed_deviation_m"":-22.5,""across_m"":-502,""along_m"":0}"

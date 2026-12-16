@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   processSurvey,
+  processGeoreferencedSurvey,
   buildEventsCsv,
   buildGapsGeoJsonText,
   buildSummaryText,
@@ -46,3 +47,30 @@ for (const dataset of ["clean", "faulty"]) {
     `${dataset}: events=${processed.events.length}, gaps(raw)=${processed.counts.rawEmptyCells}, cells=${processed.counts.totalCells}`
   );
 }
+
+/* Real NOAA B00155 georeferenced fragment (separate import path). */
+const realDir = path.join(ROOT, "real-data", "noaa-b00155");
+const realRead = (name) => fs.readFile(path.join(realDir, name), "utf8");
+const realFiles = {
+  beams: { name: "88219-0730_beams.csv", text: await realRead("88219-0730_beams.csv") },
+  area: { name: "area.geojson", text: await realRead("area.geojson") },
+  config: { name: "config.json", text: await realRead("config.json") },
+};
+const realProvenance = JSON.parse(await realRead("provenance.json"));
+const realProcessed = await processGeoreferencedSurvey(realFiles, {
+  synthetic: false,
+  dataset: "real",
+  provenance: realProvenance,
+});
+const realOutDir = path.join(ROOT, "examples", "real");
+await fs.mkdir(realOutDir, { recursive: true });
+await fs.writeFile(path.join(realOutDir, "events.csv"), buildEventsCsv(realProcessed), "utf8");
+await fs.writeFile(
+  path.join(realOutDir, "gaps.geojson"),
+  buildGapsGeoJsonText(realProcessed, "raw"),
+  "utf8"
+);
+await fs.writeFile(path.join(realOutDir, "summary.json"), buildSummaryText(realProcessed), "utf8");
+console.log(
+  `real: events=${realProcessed.events.length}, gaps(raw)=${realProcessed.counts.rawEmptyCells}, cells=${realProcessed.counts.totalCells}, pings=${realProcessed.counts.pings}, beams=${realProcessed.counts.beams}`
+);
