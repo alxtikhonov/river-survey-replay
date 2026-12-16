@@ -116,44 +116,6 @@ is not in a button or input.
   `comparison.json`.
 - `docs/` — screenshots and benchmark report.
 
-### Data flow
-
-```mermaid
-flowchart LR
-  NAV[nav.csv] --> P[Parse, validate, duplicates]
-  BEAMS[beams.csv] --> P
-  AREA[area.geojson] --> GRID[Local AEQD + half-open cell grid]
-  CFG[config.json] --> GRID
-  P --> RES[Nav resolver: FIX / INTERPOLATED / NO_NAV]
-  P --> FLAG[Per-ping local median and spike flags]
-  RES --> GEO[Beam georeferencing]
-  FLAG --> GEO
-  GRID --> GEO
-  GEO --> ACC[Raw / Reviewed grid accumulation]
-  ACC --> EXP[events.csv · gaps.geojson · summary.json]
-  ACC --> UI[Web UI: map, profile, timeline, inspector]
-  UI --> EXP
-  UI --> REPLAY[Deterministic rewind]
-  REPLAY --> UI
-```
-
-For the separate real-fragment path, already georeferenced beams
-(`t,line_id,ping_id,beam_id,lon,lat,depth_m,...`) bypass the navigation
-resolver and beam-offset georeferencing, are projected only to the local
-metric grid, and use the same depth flags, grid, replay and export engine.
-
-```mermaid
-flowchart LR
-  MB[MB-System mblist] --> N[mblist TSV]
-  N --> C[convert_mblist.py]
-  C --> G[georeferenced beams CSV]
-  R[NOAA raw mb15 + XYZ + metadata] --> V[verify_real_fragment.py]
-  V --> G
-  G --> IMP[Georeferenced importer]
-  IMP --> GRID[Local metric grid + profile]
-  GRID --> OUT[map · profile · events · gaps · summary]
-```
-
 ## Input format
 
 All files are UTF-8, CSV with a header and decimal points. UTC times are strict
