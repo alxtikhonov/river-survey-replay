@@ -1,11 +1,24 @@
 # River Survey Replay v1.1
 
-**Live interactive demo:** <https://alxtikhonov.github.io/river-survey-replay/>
+![River Survey Replay — Hydrographic Survey & Geospatial Data Processing](assets/cover.png)
 
-A local, offline replay and QA workspace for a small multibeam river survey.
-It reproduces a recorded run, grows the surveyed swath on a metric map, shows
-3D bathymetry, flags navigation gaps and slope-aware depth outliers, compares
-overlapping survey lines, and traces every flag back to the source CSV row.
+**[▶ Open the Live Demo](https://alxtikhonov.github.io/river-survey-replay/)** · [Architecture](assets/architecture.svg) · [Demo animation](docs/demo.gif) · [Survey QA Report example](examples/faulty/survey-qa-report.md) · [Benchmark](docs/benchmark.json)
+
+## Problem Statement
+
+After a river survey, engineers need to know where navigation was lost, which
+depths need review, and whether parts of the planned area were never surveyed —
+and they need to trace every finding to the source line. Recorded multibeam
+runs are large, and a replay that only animates points does not give an
+auditable QA trail.
+
+## Solution
+
+River Survey Replay is a local, offline replay and QA workspace for a small
+multibeam survey. It reproduces a recorded run, grows the surveyed swath on a
+metric map, shows 3D bathymetry, flags navigation gaps and slope-aware depth
+outliers, compares overlapping survey lines, and traces every flag back to the
+source CSV row.
 
 The product ships with:
 
@@ -21,6 +34,33 @@ The product ships with:
 
 No account, map key, backend or instrument connection is needed. This is a
 training and review aid, not intended for navigation or survey acceptance.
+
+## Architecture
+
+![Architecture](assets/architecture.svg)
+
+The processing engine runs in a module Web Worker; the UI uses Canvas, typed
+arrays and deterministic prefix states for exact rewinds. See
+[Architecture and processing rules](#processing-rules) for the detailed data
+model, and [Go stream emulator](#go-stream-emulator) for the two-channel
+transport integration.
+
+## Professional applications
+
+- Post-survey QA review and handover checks for small multibeam surveys.
+- Reproducible replay and source-line traceability for engineering audits.
+- Training and demonstration of soundings QA, coverage metrics and overlap
+  comparison.
+- Integration path for georeferenced beam exports from MB-System workflows.
+
+## NOAA data sources and accuracy
+
+Real fragments come from the public NOAA NCEI Multibeam Bathymetry Database
+(cruises B00155 and B00156), verified against MB-System `mblist` and NOAA XYZ
+products. The algorithms are review aids: coverage is a grid-fill metric, not
+an accuracy standard; AEQD is a local approximation; raw NOAA data are not
+quality-controlled for survey acceptance. See [Known limitations](#known-limitations)
+for the full scope and accuracy statement.
 
 ![Faulty demo, depth outlier selected](docs/screenshot.png)
 
@@ -43,6 +83,58 @@ wheel, and change vertical exaggeration.*
 
 *The real NOAA NCEI B00155 fragment opened through the georeferenced-beam
 import.*
+
+## Key Features
+
+- Deterministic replay with growing swath, vessel track, NO_NAV gaps, selected
+  ping profile, source-line inspector and exact rewind.
+- Slope-aware outlier control, Raw / Reviewed grids, overlap comparison,
+  measurement-density map and per-beam statistics.
+- 3D bathymetry view with orbit, zoom and vertical exaggeration.
+- Exports: events.csv, gaps.geojson, summary.json, GeoTIFF and Survey QA Report.
+- Local file import for nav+beams and georeferenced beams; two real NOAA
+  cruise fragments with checksums and verification.
+- Two-channel Go stream emulator with deterministic delays, reordering, loss
+  and a documented late-message policy.
+
+## Technology Stack
+
+JavaScript ES modules, Canvas 2D, Web Worker, Python 3 (generator and reference
+checks), Go 1.26 (stream emulator), Python/Pillow/Chrome for asset and browser
+verification. No build step and no npm runtime dependencies.
+
+## Design Decisions & Trade-offs
+
+- **Typed arrays and prefix state over DOM-heavy replay:** exact deterministic
+  rewinds and a measured 20.5 ms worst rewind, at the cost of keeping processed
+  arrays in memory.
+- **Slope-aware Theil–Sen prediction over a plain neighbour median:** reduces
+  false flags on steep or asymmetric seabed geometry while keeping a local
+  median fallback for small pings.
+- **Raw and Reviewed grids side by side:** suspect beams remain inspectable but
+  can be excluded from QA aggregates without mutating source data.
+- **Static, offline architecture:** no backend, map tiles or keys; real data
+  provenance is embedded and verified. The trade-off is no live streaming
+  instrument connection in the browser.
+- **Local spherical AEQD:** sufficient for small survey fragments, not a
+  replacement for a survey-grade ellipsoidal projection.
+
+## Testing
+
+30 Node tests, Python reference checks, both real-fragment verifications, Go
+stream-emulator tests and a headless Chrome/Edge acceptance check. See
+[Tests and CI](#tests-and-ci).
+
+## Roadmap
+
+- Additional public NOAA/IHO fragments and richer real survey catalogs.
+- Configurable multi-source overlap and uncertainty-aware QA metrics.
+- Optional static HTML report export and expanded stream-emulator scenarios.
+
+## License
+
+Project code is provided for portfolio and review use; see repository license
+metadata and the NOAA NCEI source-file provenance under `real-data/`.
 
 ## Quick start
 

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#07111c"/><stop offset="1" stop-color="#0b2236"/></linearGradient><marker id="ar" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#38bdf8"/></marker></defs>
+<rect width="1400" height="760" fill="url(#bg)"/>
+<text x="48" y="58" fill="#e6f1f8" font-family="Segoe UI,Arial" font-size="30" font-weight="700">River Survey Replay — streaming and offline processing architecture</text>
+<text x="48" y="90" fill="#8aa2b8" font-family="Consolas,monospace" font-size="15">Browser Web Worker · deterministic replay · exports · Go stream emulator</text>
+<g font-family="Consolas,monospace" font-size="15" fill="#e6f1f8">
+<rect x="48" y="140" width="230" height="92" rx="12" fill="#0d2034" stroke="#38bdf8" stroke-width="2"/><text x="72" y="176">nav.csv · beams.csv</text><text x="72" y="202" fill="#8aa2b8">area.geojson · config.json</text>
+<rect x="48" y="286" width="230" height="92" rx="12" fill="#0d2034" stroke="#ffd166" stroke-width="2"/><text x="72" y="322">Real NOAA fragments</text><text x="72" y="348" fill="#8aa2b8">mblist CSV · provenance</text>
+<rect x="352" y="140" width="270" height="92" rx="12" fill="#0d2034" stroke="#38bdf8" stroke-width="2"/><text x="376" y="176">Parse · validate · dedup</text><text x="376" y="202" fill="#8aa2b8">source file + line preserved</text>
+<rect x="352" y="286" width="270" height="92" rx="12" fill="#0d2034" stroke="#38bdf8" stroke-width="2"/><text x="376" y="322">AEQD projection</text><text x="376" y="348" fill="#8aa2b8">nav resolver · FIX / INTERPOLATED / NO_NAV</text>
+<rect x="696" y="140" width="290" height="92" rx="12" fill="#0d2034" stroke="#55d6a5" stroke-width="2"/><text x="720" y="176">Beam georeferencing</text><text x="720" y="202" fill="#8aa2b8">slope-aware Theil–Sen · local median</text>
+<rect x="696" y="286" width="290" height="92" rx="12" fill="#0d2034" stroke="#55d6a5" stroke-width="2"/><text x="720" y="322">Grid · Raw / Reviewed</text><text x="720" y="348" fill="#8aa2b8">cell counts · depth medians · overlap</text>
+<rect x="1060" y="140" width="292" height="92" rx="12" fill="#0d2034" stroke="#7dd3fc" stroke-width="2"/><text x="1084" y="176">Web Worker result</text><text x="1084" y="202" fill="#8aa2b8">typed arrays · deterministic prefix</text>
+<rect x="1060" y="286" width="292" height="92" rx="12" fill="#0d2034" stroke="#7dd3fc" stroke-width="2"/><text x="1084" y="322">UI · map · 3D · profile</text><text x="1084" y="348" fill="#8aa2b8">timeline · inspector · QA dialog</text>
+<rect x="352" y="480" width="300" height="92" rx="12" fill="#0d2034" stroke="#ffd166" stroke-width="2"/><text x="376" y="516">Go stream emulator</text><text x="376" y="542" fill="#8aa2b8">nav channel + beams channel</text>
+<rect x="720" y="480" width="300" height="92" rx="12" fill="#0d2034" stroke="#ffd166" stroke-width="2"/><text x="744" y="516">Watermark receiver</text><text x="744" y="542" fill="#8aa2b8">reorder buffer · late audit</text>
+<rect x="352" y="626" width="740" height="76" rx="12" fill="#0d2034" stroke="#7dd3fc" stroke-width="2"/><text x="376" y="658">Exports</text><text x="376" y="682" fill="#8aa2b8">events.csv · gaps.geojson · summary.json · GeoTIFF · Survey QA Report</text>
+</g>
+<g stroke="#38bdf8" stroke-width="2" fill="none" marker-end="url(#ar)">
+<path d="M278 186 H352"/><path d="M278 332 H352"/><path d="M622 186 H696"/><path d="M622 332 H696"/><path d="M986 186 H1060"/><path d="M986 332 H1060"/><path d="M1206 232 V286"/><path d="M500 378 V480"/><path d="M652 526 H720"/><path d="M870 572 V626"/><path d="M1206 378 V626"/>
+</g>
+<text x="48" y="730" fill="#8aa2b8" font-family="Consolas,monospace" font-size="13">Real data: NOAA NCEI B00155 / B00156 · MB-System mblist → georeferenced beams · no identifier reconstruction</text>
+</svg>
