@@ -1,0 +1,36 @@
+{
+  "type": "Feature",
+  "properties": {
+    "name": "Derived display box around NOAA NCEI Multibeam Collection B00156 file 88209-0320_beams.csv (not an official survey boundary)",
+    "synthetic": false,
+    "derived_display_boundary": true,
+    "source": "NOAA NCEI Multibeam Collection B00156"
+  },
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -147.0533650244,
+          58.5713378477
+        ],
+        [
+          -146.9395349756,
+          58.5713378477
+        ],
+        [
+          -146.9394382966,
+          58.6306929677
+        ],
+        [
+          -147.0534617034,
+          58.6306929677
+        ],
+        [
+          -147.0533650244,
+          58.5713378477
+        ]
+      ]
+    ]
+  }
+}

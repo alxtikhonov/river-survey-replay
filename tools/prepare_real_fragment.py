@@ -11,19 +11,14 @@ Run:
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FRAGMENT = ROOT / "real-data" / "noaa-b00155"
-BEAMS = FRAGMENT / "88219-0730_beams.csv"
 R_EARTH = 6371008.8
-MARGIN_M = 300.0
-CELL_M = 50.0
-SPIKE_M = 20.0
-MAX_GAP_MS = 2000
 
 
 def to_local(lon: float, lat: float, lon0: float, lat0: float) -> tuple[float, float]:
@@ -61,7 +56,22 @@ def write_lf(path: Path, text: str) -> None:
 
 
 def main() -> None:
-    with BEAMS.open(encoding="utf-8", newline="") as handle:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dir", default="real-data/noaa-b00155")
+    parser.add_argument("--beams", default="88219-0730_beams.csv")
+    parser.add_argument("--source-label", default="NOAA NCEI Multibeam Collection B00155")
+    parser.add_argument("--margin-m", type=float, default=300.0)
+    parser.add_argument("--cell-m", type=float, default=50.0)
+    parser.add_argument("--spike-m", type=float, default=20.0)
+    parser.add_argument("--max-gap-ms", type=int, default=2000)
+    args = parser.parse_args()
+    fragment = ROOT / args.dir
+    beams_path = fragment / args.beams
+    margin_m = args.margin_m
+    cell_m = args.cell_m
+    spike_m = args.spike_m
+    max_gap_ms = args.max_gap_ms
+    with beams_path.open(encoding="utf-8", newline="") as handle:
         rows = list(csv.DictReader(handle))
     lons = [float(row["lon"]) for row in rows]
     lats = [float(row["lat"]) for row in rows]
@@ -72,10 +82,10 @@ def main() -> None:
     max_e = max(p[0] for p in local)
     min_n = min(p[1] for p in local)
     max_n = max(p[1] for p in local)
-    x0 = math.floor((min_e - MARGIN_M) / CELL_M) * CELL_M
-    x1 = math.ceil((max_e + MARGIN_M) / CELL_M) * CELL_M
-    y0 = math.floor((min_n - MARGIN_M) / CELL_M) * CELL_M
-    y1 = math.ceil((max_n + MARGIN_M) / CELL_M) * CELL_M
+    x0 = math.floor((min_e - margin_m) / cell_m) * cell_m
+    x1 = math.ceil((max_e + margin_m) / cell_m) * cell_m
+    y0 = math.floor((min_n - margin_m) / cell_m) * cell_m
+    y1 = math.ceil((max_n + margin_m) / cell_m) * cell_m
 
     ring = []
     for east, north in [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]:
@@ -84,24 +94,24 @@ def main() -> None:
     area = {
         "type": "Feature",
         "properties": {
-            "name": "Derived display box around NOAA B00155 file 88219-0730 (not an official survey boundary)",
+            "name": f"Derived display box around {args.source_label} file {args.beams} (not an official survey boundary)",
             "synthetic": False,
             "derived_display_boundary": True,
-            "source": "NOAA NCEI Multibeam Collection B00155",
+            "source": args.source_label,
         },
         "geometry": {"type": "Polygon", "coordinates": [ring]},
     }
     config = {
-        "max_gap_ms": MAX_GAP_MS,
-        "cell_m": CELL_M,
-        "spike_m": SPIKE_M,
+        "max_gap_ms": max_gap_ms,
+        "cell_m": cell_m,
+        "spike_m": spike_m,
         "origin_lon": origin_lon,
         "origin_lat": origin_lat,
     }
-    write_lf(FRAGMENT / "area.geojson", json.dumps(area, indent=2) + "\n")
-    write_lf(FRAGMENT / "config.json", json.dumps(config, indent=2, sort_keys=True) + "\n")
-    print(f"Area local box: [{x0}, {x1}] x [{y0}, {y1}] m, cell {CELL_M} m")
-    print(f"Origin: {origin_lon}, {origin_lat}; spike_m={SPIKE_M}")
+    write_lf(fragment / "area.geojson", json.dumps(area, indent=2) + "\n")
+    write_lf(fragment / "config.json", json.dumps(config, indent=2, sort_keys=True) + "\n")
+    print(f"Area local box: [{x0}, {x1}] x [{y0}, {y1}] m, cell {cell_m} m")
+    print(f"Origin: {origin_lon}, {origin_lat}; spike_m={spike_m}")
 
 
 if __name__ == "__main__":

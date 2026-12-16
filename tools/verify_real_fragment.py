@@ -14,6 +14,7 @@ Run:
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import math
@@ -22,10 +23,6 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FRAGMENT = ROOT / "real-data" / "noaa-b00155"
-MBLIST = FRAGMENT / "88219-0730.mblist.tsv"
-NORMALIZED = FRAGMENT / "88219-0730_beams.csv"
-NOAA_XYZ = FRAGMENT / "88219-0730.xyz"
 
 
 def unix_ms(text: str) -> int:
@@ -38,8 +35,19 @@ def iso(ms: int) -> str:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dir", default="real-data/noaa-b00155")
+    parser.add_argument("--mblist", default="88219-0730.mblist.tsv")
+    parser.add_argument("--beams", default="88219-0730_beams.csv")
+    parser.add_argument("--xyz", default="88219-0730.xyz")
+    parser.add_argument("--source-file", default="88219-0730.sbo.mb15")
+    args = parser.parse_args()
+    fragment = ROOT / args.dir
+    mblist = fragment / args.mblist
+    normalized_path = fragment / args.beams
+    noaa_xyz = fragment / args.xyz
     raw = []
-    with MBLIST.open(encoding="utf-8") as handle:
+    with mblist.open(encoding="utf-8") as handle:
         for line in handle:
             if line.strip():
                 parts = [part.strip() for part in line.rstrip("\n").split("\t")]
@@ -59,7 +67,7 @@ def main() -> None:
                 )
 
     normalized = []
-    with NORMALIZED.open(encoding="utf-8", newline="") as handle:
+    with normalized_path.open(encoding="utf-8", newline="") as handle:
         for row in csv.DictReader(handle):
             normalized.append(row)
 
@@ -89,7 +97,7 @@ def main() -> None:
         exact_matches += 1
 
     xyz = []
-    with NOAA_XYZ.open(encoding="utf-8") as handle:
+    with noaa_xyz.open(encoding="utf-8") as handle:
         for line in handle:
             if line.strip():
                 parts = line.split()
@@ -135,7 +143,7 @@ def main() -> None:
     report = {
         "synthetic": False,
         "tool": "MB-System 5.8.2beta06 mblist",
-        "source_file": "88219-0730.sbo.mb15",
+        "source_file": args.source_file,
         "mblist_rows": len(raw),
         "normalized_rows": len(normalized),
         "noaa_xyz_rows": len(xyz),
@@ -145,7 +153,7 @@ def main() -> None:
         "matched_sample_count": len(samples),
         "sample_matches": samples,
     }
-    out = FRAGMENT / "verification.json"
+    out = fragment / "verification.json"
     with out.open("w", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(report, indent=2) + "\n")
     print(f"mblist rows: {len(raw)}, normalized: {len(normalized)}, NOAA XYZ: {len(xyz)}")

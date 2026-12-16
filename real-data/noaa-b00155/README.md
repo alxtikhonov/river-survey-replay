@@ -116,7 +116,8 @@ Example matching point: ping 1, beam 1, `1988-08-06T08:06:00.000Z`,
 `mblist` and the imported CSV; NOAA's XYZ has the same values rounded to
 `-147.490854, 59.021269, 1010.000`.
 
-The fragment imports as 480 pings / 6,832 beams with 2 `SUSPECT_DEPTH` flags
-(at the display threshold `spike_m=20 m`), 13 `UNTESTED` beams and
-2,567 filled cells out of 6,480 in the derived 50 m display grid. These flags
-are review hints for this demo, not a statement about NOAA data quality.
+The fragment imports as 480 pings / 6,832 beams with 4 slope-aware
+`SUSPECT_DEPTH` flags (at the display threshold `spike_m=20 m`), 13
+`UNTESTED` beams and 2,567 filled cells out of 6,480 in the derived 50 m
+display grid. These flags are review hints for this demo, not a statement
+about NOAA data quality.

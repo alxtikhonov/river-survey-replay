@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "datasets": [
+    {
+      "id": "noaa-b00155-88219-0730",
+      "label": "Real · NOAA B00155",
+      "directory": "noaa-b00155",
+      "beams": "88219-0730_beams.csv",
+      "area": "area.geojson",
+      "config": "config.json",
+      "provenance": "provenance.json"
+    },
+    {
+      "id": "noaa-b00156-88209-0320",
+      "label": "Real · NOAA B00156",
+      "directory": "noaa-b00156",
+      "beams": "88209-0320_beams.csv",
+      "area": "area.geojson",
+      "config": "config.json",
+      "provenance": "provenance.json"
+    }
+  ]
+}
