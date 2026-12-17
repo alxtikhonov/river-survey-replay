@@ -133,8 +133,9 @@ stream-emulator tests and a headless Chrome/Edge acceptance check. See
 
 ## License
 
-Project code is provided for portfolio and review use; see repository license
-metadata and the NOAA NCEI source-file provenance under `real-data/`.
+Project code is MIT-licensed — see [`LICENSE`](LICENSE). The NOAA NCEI
+source data under `real-data/` keeps its own provenance and use note (see
+[Provenance, license and verification](#provenance-license-and-verification)).
 
 ## Quick start
 

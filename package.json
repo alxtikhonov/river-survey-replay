@@ -1,6 +1,7 @@
 {
   "name": "river-survey-replay",
   "version": "1.1.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "description": "Local, offline replay and QA of a multibeam river survey.",
