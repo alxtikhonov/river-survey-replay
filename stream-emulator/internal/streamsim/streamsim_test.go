@@ -169,3 +169,31 @@ func TestIdealRunReproducesInputExactly(t *testing.T) {
 		t.Fatalf("unexpected report: %+v", decoded)
 	}
 }
+
+func TestAdditionalScenarioPresets(t *testing.T) {
+	lossy, err := NewConfig("lossy", 42, Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lossy.Scenario != "lossy" || lossy.NavLossRate != 0.08 || lossy.BeamLossRate != 0.12 ||
+		lossy.ReorderWindowMs != 400 || lossy.NavDelayMinMs != 20 || lossy.NavDelayMaxMs != 250 ||
+		lossy.BeamDelayMinMs != 20 || lossy.BeamDelayMaxMs != 250 {
+		t.Fatalf("unexpected lossy config: %+v", lossy)
+	}
+
+	congested, err := NewConfig("congested", 42, Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if congested.Scenario != "congested" || congested.NavLossRate != 0 || congested.BeamLossRate != 0 ||
+		congested.ReorderWindowMs != 2500 || congested.NavDelayMinMs != 50 ||
+		congested.NavDelayMaxMs != 2000 || congested.BeamDelayMinMs != 50 ||
+		congested.BeamDelayMaxMs != 2000 {
+		t.Fatalf("unexpected congested config: %+v", congested)
+	}
+
+	if _, err := NewConfig("unknown", 42, Overrides{}); err == nil ||
+		!strings.Contains(err.Error(), "lossy or congested") {
+		t.Fatalf("unknown scenario error = %v, want it to list the presets", err)
+	}
+}

@@ -129,7 +129,7 @@ stream-emulator tests and a headless Chrome/Edge acceptance check. See
 
 - Additional public NOAA/IHO fragments and richer real survey catalogs.
 - Configurable multi-source overlap and uncertainty-aware QA metrics.
-- Optional static HTML report export and expanded stream-emulator scenarios.
+- Optional static HTML report export and further stream-emulator scenarios (for example bursty outages).
 
 ## License
 
@@ -555,11 +555,17 @@ Run it directly:
 cd stream-emulator
 go run ./cmd/emulator -input ../demo/clean  -output /tmp/rsr-ideal    -scenario ideal    -seed 42
 go run ./cmd/emulator -input ../demo/faulty -output /tmp/rsr-degraded -scenario degraded -seed 2026
+go run ./cmd/emulator -input ../demo/faulty -output /tmp/rsr-lossy -scenario lossy -seed 2026
+go run ./cmd/emulator -input ../demo/faulty -output /tmp/rsr-congested -scenario congested -seed 2026
 go test ./...
 ```
 
 `ideal` uses zero loss and fixed 50 ms delay; `degraded` uses 2 % navigation
-loss, 3 % ping loss, delays of 25–1200 ms and a 600 ms reorder window. The
+loss, 3 % ping loss, delays of 25–1200 ms and a 600 ms reorder window. Two
+focused presets isolate the failure modes: `lossy` uses 8 % navigation loss,
+12 % ping loss, 20–250 ms delay and a 400 ms reorder window (loss without
+large reordering); `congested` uses no loss, 50–2000 ms delay and a 2500 ms
+reorder window (reordering without loss). The
 emulator writes reconstructed `nav.csv` and `beams.csv`, a deterministic
 `receiver_report.json` and `late_messages.csv`.
 

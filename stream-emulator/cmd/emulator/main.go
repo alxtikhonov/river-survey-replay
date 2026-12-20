@@ -11,7 +11,7 @@ import (
 func main() {
 	input := flag.String("input", "", "directory containing nav.csv and beams.csv")
 	output := flag.String("output", "", "directory for reconstructed CSVs and the receiver report")
-	scenario := flag.String("scenario", "ideal", "transport scenario: ideal or degraded")
+	scenario := flag.String("scenario", "ideal", "transport scenario: ideal, degraded, lossy or congested")
 	seed := flag.Uint64("seed", 42, "deterministic seed")
 	reorderWindow := flag.Int64("reorder-window", -1, "override reorder window (ms)")
 	navLoss := flag.Float64("nav-loss", -1, "override navigation packet loss rate")
@@ -23,7 +23,7 @@ func main() {
 	flag.Parse()
 
 	if *input == "" || *output == "" {
-		fmt.Fprintln(os.Stderr, "usage: emulator -input <dir> -output <dir> [-scenario ideal|degraded] [-seed N]")
+		fmt.Fprintln(os.Stderr, "usage: emulator -input <dir> -output <dir> [-scenario ideal|degraded|lossy|congested] [-seed N]")
 		os.Exit(2)
 	}
 	overrides := streamsim.Overrides{}

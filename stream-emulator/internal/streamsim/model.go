@@ -54,8 +54,32 @@ func scenarioConfig(name string, seed uint64) (Config, error) {
 			BeamDelayMinMs:  25,
 			BeamDelayMaxMs:  1200,
 		}, nil
+	case "lossy":
+		return Config{
+			Scenario:        "lossy",
+			Seed:            seed,
+			ReorderWindowMs: 400,
+			NavLossRate:     0.08,
+			BeamLossRate:    0.12,
+			NavDelayMinMs:   20,
+			NavDelayMaxMs:   250,
+			BeamDelayMinMs:  20,
+			BeamDelayMaxMs:  250,
+		}, nil
+	case "congested":
+		return Config{
+			Scenario:        "congested",
+			Seed:            seed,
+			ReorderWindowMs: 2500,
+			NavLossRate:     0,
+			BeamLossRate:    0,
+			NavDelayMinMs:   50,
+			NavDelayMaxMs:   2000,
+			BeamDelayMinMs:  50,
+			BeamDelayMaxMs:  2000,
+		}, nil
 	default:
-		return Config{}, fmt.Errorf("unknown scenario %q (expected ideal or degraded)", name)
+		return Config{}, fmt.Errorf("unknown scenario %q (expected ideal, degraded, lossy or congested)", name)
 	}
 }
 
