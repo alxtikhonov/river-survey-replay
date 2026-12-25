@@ -12,6 +12,7 @@ import {
   buildSummaryText,
   buildDepthGeoTiff,
   buildSurveyQaReport,
+  keyboardAction,
 } from "./core.js";
 import { MapView } from "./map.js";
 import { ProfileView } from "./profile.js";
@@ -1543,13 +1544,31 @@ function wireEvents() {
   window.addEventListener("keydown", (event) => {
     if (event.target && ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)) return;
     if (event.target && event.target.tagName === "BUTTON") return;
-    if (event.code === "Space") {
-      event.preventDefault();
+    const action = keyboardAction(event.code, event);
+    if (!action) return;
+    event.preventDefault();
+    if (action === "toggle-playback") {
       togglePlayback();
-    } else if (event.code === "ArrowLeft") {
+    } else if (action === "previous-ping") {
       stepPing(-1);
-    } else if (event.code === "ArrowRight") {
+    } else if (action === "next-ping") {
       stepPing(1);
+    } else if (action === "reset-time") {
+      if (!data) return;
+      pausePlayback();
+      activeEvent = null;
+      selectedBeam = -1;
+      seekTo(timeStart);
+      renderIssueList();
+    } else if (action === "last-ping") {
+      if (!data || data.pings.count === 0) return;
+      pausePlayback();
+      activeEvent = null;
+      selectedBeam = -1;
+      seekTo(data.pings.timeMs[data.pings.count - 1]);
+      renderIssueList();
+    } else if (action === "next-issue") {
+      nextIssue();
     }
   });
 }

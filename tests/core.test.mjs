@@ -31,6 +31,7 @@ import {
   formatUtc,
   formatClock,
   parseUtcMs,
+  keyboardAction,
   FLAGS,
   NAV_STATUS,
 } from "../js/core.js";
@@ -628,6 +629,20 @@ test("Prefix coverage and suspect counters are monotonic and consistent at every
     assert.equal(prevCovRaw, dataset.counts.rawFilledCells);
     assert.equal(prevCovRev, dataset.counts.reviewedFilledCells);
   }
+});
+
+test("Keyboard shortcuts map only unmodified playback keys", () => {
+  assert.equal(keyboardAction("Space"), "toggle-playback");
+  assert.equal(keyboardAction("ArrowLeft"), "previous-ping");
+  assert.equal(keyboardAction("ArrowRight"), "next-ping");
+  assert.equal(keyboardAction("Home"), "reset-time");
+  assert.equal(keyboardAction("End"), "last-ping");
+  assert.equal(keyboardAction("KeyN"), "next-issue");
+  assert.equal(keyboardAction("KeyN", { ctrlKey: true }), null);
+  assert.equal(keyboardAction("KeyN", { metaKey: true }), null);
+  assert.equal(keyboardAction("Space", { altKey: true }), null);
+  assert.equal(keyboardAction("KeyN", { shiftKey: true }), null);
+  assert.equal(keyboardAction("Escape"), null);
 });
 
 test("Time helpers accept strict UTC with milliseconds and format clocks", () => {

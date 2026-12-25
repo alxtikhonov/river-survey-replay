@@ -127,7 +127,7 @@
               <section class="panel issues-panel">
                 <div class="panel-head">
                   <h2>Issues</h2>
-                  <button type="button" id="next-issue" class="btn small">Next issue</button>
+                  <button type="button" id="next-issue" class="btn small" title="Next issue (N)">Next issue</button>
                 </div>
                 <div id="issue-list" class="issue-list"></div>
                 <details class="journal" id="journal">
@@ -144,15 +144,15 @@
         <div class="controls">
           <button type="button" id="play-demo" class="btn primary">▶ Play demo</button>
           <div class="control-group">
-            <button type="button" id="play-pause" class="btn" aria-label="Play or pause">▶ Play</button>
-            <button type="button" id="prev-ping" class="btn icon" title="Previous ping" aria-label="Previous ping">⏮</button>
-            <button type="button" id="next-ping" class="btn icon" title="Next ping" aria-label="Next ping">⏭</button>
+            <button type="button" id="play-pause" class="btn" title="Play or pause (Space)" aria-label="Play or pause">▶ Play</button>
+            <button type="button" id="prev-ping" class="btn icon" title="Previous ping (←)" aria-label="Previous ping">⏮</button>
+            <button type="button" id="next-ping" class="btn icon" title="Next ping (→)" aria-label="Next ping">⏭</button>
             <div class="segmented" id="speed-switch" role="group" aria-label="Playback speed">
               <button type="button" data-speed="1" aria-pressed="false">×1</button>
               <button type="button" data-speed="10" class="active" aria-pressed="true">×10</button>
               <button type="button" data-speed="50" aria-pressed="false">×50</button>
             </div>
-            <button type="button" id="reset-time" class="btn icon" title="Reset to start" aria-label="Reset to start">↺</button>
+            <button type="button" id="reset-time" class="btn icon" title="Reset to start (Home)" aria-label="Reset to start">↺</button>
           </div>
           <div class="spacer"></div>
           <div class="export-group">

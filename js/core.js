@@ -31,6 +31,15 @@ export const EARTH_RADIUS_M = 6371008.8;
 const DEG = Math.PI / 180;
 const RAD = 180 / Math.PI;
 
+export const KEYBOARD_ACTIONS = Object.freeze({
+  Space: "toggle-playback",
+  ArrowLeft: "previous-ping",
+  ArrowRight: "next-ping",
+  Home: "reset-time",
+  End: "last-ping",
+  KeyN: "next-issue",
+});
+
 export const DEFAULT_CONFIG = Object.freeze({
   max_gap_ms: 2000,
   cell_m: 2,
@@ -65,6 +74,11 @@ export const GEOREF_OPTIONAL_FIELDS = ["across_m", "heading_deg"];
 /* ------------------------------------------------------------------ */
 
 const UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+export function keyboardAction(code, modifiers = {}) {
+  if (modifiers.ctrlKey || modifiers.metaKey || modifiers.altKey || modifiers.shiftKey) return null;
+  return KEYBOARD_ACTIONS[code] || null;
+}
 
 /** Parse strict ISO-8601 UTC with milliseconds and Z. Returns integer ms or null. */
 export function parseUtcMs(text) {
